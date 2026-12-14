@@ -1,6 +1,4 @@
 {
-  "status": "maintenance",
-  "version": "1.1.5",
-  "reason": "We are fixing some issues with Money Farm...",
-  "eta": "Unkown"
+  "status": "working",
+  "version": "1.1.5"
 }
