@@ -2323,6 +2323,7 @@ local AutoHotelProcessedRooms = {}
 local AutoHotelProcessingRooms = {}
 local AutoHotelGeneration = 0
 local AutoHotelRoomsConnection
+local AutoHotelWorkspaceConnection
 
 local AutoHotelEntityNames = {
 	["RushMoving"] = true,
@@ -2672,6 +2673,10 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 		AutoHotelRoomsConnection:Disconnect()
 		AutoHotelRoomsConnection = nil
 	end
+	if AutoHotelWorkspaceConnection then
+		AutoHotelWorkspaceConnection:Disconnect()
+		AutoHotelWorkspaceConnection = nil
+	end
 
 	AutoHotelEntityPause = false
 	table.clear(AutoHotelProcessedRooms)
@@ -2688,13 +2693,38 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 		end
 	end
 
-	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
-	if AutoHotelCurrentRooms then
+	local AutoHotelBoundCurrentRooms
+	local function AutoHotelBindCurrentRooms(AutoHotelCurrentRooms)
+		if AutoHotelBoundCurrentRooms == AutoHotelCurrentRooms then return end
+		if AutoHotelRoomsConnection then
+			AutoHotelRoomsConnection:Disconnect()
+			AutoHotelRoomsConnection = nil
+		end
+		AutoHotelBoundCurrentRooms = AutoHotelCurrentRooms
+		if not AutoHotelCurrentRooms then return end
 		AutoHotelRoomsConnection = AutoHotelCurrentRooms.ChildAdded:Connect(function(AutoHotelChild)
+			if AutoHotelBoundCurrentRooms ~= AutoHotelCurrentRooms
+				or AutoHotelCurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
 			local AutoHotelNum = tonumber(AutoHotelChild.Name)
 			if AutoHotelNum then AutoHotelProcessRoom(AutoHotelNum) end
 		end)
+		for _, AutoHotelChild in ipairs(AutoHotelCurrentRooms:GetChildren()) do
+			local AutoHotelNum = tonumber(AutoHotelChild.Name)
+			if AutoHotelNum then AutoHotelProcessRoom(AutoHotelNum) end
+		end
 	end
+	AutoHotelBindCurrentRooms(workspace:FindFirstChild("CurrentRooms"))
+	AutoHotelWorkspaceConnection = workspace.ChildAdded:Connect(function(AutoHotelChild)
+		if AutoHotelChild.Name == "CurrentRooms" then
+			AutoHotelBindCurrentRooms(AutoHotelChild)
+		end
+	end)
+	local AutoHotelWorkspaceRemovedConnection
+	AutoHotelWorkspaceRemovedConnection = workspace.ChildRemoved:Connect(function(AutoHotelChild)
+		if AutoHotelChild == AutoHotelBoundCurrentRooms then
+			AutoHotelBindCurrentRooms(nil)
+		end
+	end)
 
 	AutoHotelSeekConnection = task.spawn(AutoHotelHandleSeek)
 
