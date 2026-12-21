@@ -1227,9 +1227,16 @@ local function ResolveDoorNumber(obj, floor)
 	local grandparent = parent and parent.Parent
 	local number = (parent and tonumber(parent.Name)) or (grandparent and tonumber(grandparent.Name))
 	if not number or number ~= number or number == math.huge or number == -math.huge then return nil end
-	if floor == "Mines" then return number + 100 end
-	if floor == "Backdoor" then return number - 50 end
-	return number + 1
+	local resolved
+	if floor == "Mines" then
+		resolved = number + 100
+	elseif floor == "Backdoor" then
+		resolved = number - 50
+	else
+		resolved = number + 1
+	end
+	if resolved ~= resolved or resolved == math.huge or resolved == -math.huge then return nil end
+	return resolved
 end
 
 local function FormatDoorEspLabel(obj, floor)
@@ -1240,6 +1247,10 @@ end
 
 local function ApplyDoorEsp(obj, numObj, floor, color, addFn, removeFn)
 	if typeof(obj) ~= "Instance" then return end
+	if not obj:IsDescendantOf(Services.Workspace) then
+		if removeFn then removeFn(obj) end
+		return
+	end
 	local label = FormatDoorEspLabel(numObj or obj, floor)
 	if not label then
 		if removeFn then removeFn(obj) end
@@ -8134,7 +8145,10 @@ local function GetAncestor(InstanceObject, Depth)
 end
 
 local function IsValidPrompt(Prompt)
-	return typeof(Prompt) == "Instance" and Prompt:IsA("ProximityPrompt") and Prompt.Parent ~= nil
+	return typeof(Prompt) == "Instance"
+		and Prompt:IsA("ProximityPrompt")
+		and Prompt.Parent ~= nil
+		and Prompt:IsDescendantOf(Services.Workspace)
 end
 
 local function IsExcludedPrompt(Prompt)
@@ -8238,6 +8252,8 @@ Functions.TriggerPrompt = function(Prompt)
 	if Prompt.Parent.Name == "StarBottle" then return end
 	if Prompt.Parent.Name == "PaperPlanePickup" or Prompt.Parent.Name == "PaperPlane" then return end
 
+	-- Prompt may have been removed while earlier checks yielded.
+	if not IsValidPrompt(Prompt) then return end
 	Functions.FirePrompt(Prompt)
 	TriggerDebounce = true
 	if Floor == "OldHotel" then task.wait() end
@@ -8251,6 +8267,7 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
     if tick() - Globals.LastAutoInteractFire < 1/60 then return end
 
 	for _, Prompt in Objects.Prompts do
+		if not IsValidPrompt(Prompt) then continue end
         if Prompt:GetAttribute("ParentRoom") and tonumber(Prompt:GetAttribute("ParentRoom")) ~= tonumber(LocalPlayer:GetAttribute("CurrentRoom")) then continue end
 
 		if Prompt.Parent and (Prompt.Parent:IsA("BasePart") or Prompt.Parent:IsA("Model")) then
