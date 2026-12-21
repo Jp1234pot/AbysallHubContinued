@@ -8722,7 +8722,7 @@ end)
 
 local RusherAliases = { Rush=true, Bash=true, Scribbles=true, DronesStampede=true, Ambush=true, Eyes=true, Lookman=true, Blitz=true, ["A-60"]=true, ["A-120"]=true, AR0xMBUSH=true, ["RNIUSHCG=="]=true, ["Custom Entity"]=true }
 
-local function HandleEntitySpawn(Entity)
+local function HandleEntitySpawnUnsafe(Entity)
 	if not Entity or typeof(Entity) ~= "Instance" then return end
 
 	local Model = Entity
@@ -8813,6 +8813,21 @@ local function HandleEntitySpawn(Entity)
 			task.wait(10)
 			if not Unloading and Model:IsDescendantOf(Services.Workspace) then Model:Destroy() end
 		end
+	end
+end
+
+local function HandleEntitySpawn(Entity)
+	local Model = Entity
+	if typeof(Entity) == "Instance" and Entity:IsA("Humanoid") then
+		Model = Entity.Parent
+	end
+	local Success, ErrorMessage = pcall(HandleEntitySpawnUnsafe, Entity)
+	if not Success then
+		if Model and typeof(Model) == "Instance" and Model:IsA("Model")
+			and Model:IsDescendantOf(Services.Workspace) then
+			Model:SetAttribute("Abysall_EntityHandled", nil)
+		end
+		warn("[Abysall] Entity initialization failed:", ErrorMessage)
 	end
 end
 
@@ -9083,6 +9098,7 @@ end)
 
 
 
-while not Globals.MainUI do task.wait() end
+while not Globals.MainUI and not Unloading do task.wait() end
+if Unloading then return end
 Abysall.Interface.ApplySettingsTab(Window)
 Functions.Notify({ Title = "Successfully loaded in " .. math.floor((tick() - LoadStart) * 1000) / 1000 .. " seconds." , Body = "Press '" .. tostring(Options.MenuKeybind.Value) .. "' to toggle the UI."})
