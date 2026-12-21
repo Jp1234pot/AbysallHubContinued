@@ -2320,6 +2320,7 @@ local AutoHotelRoomProcessTime = 0.5
 local autoHotelProcessConn
 local AutoHotelProcessedRooms = {}
 local AutoHotelProcessingRooms = {}
+local AutoHotelGeneration = 0
 local AutoHotelRoomsConnection
 
 local AutoHotelEntityNames = {
@@ -2457,15 +2458,18 @@ local function AutoHotelHandleKey(AutoHotelRoomNum)
 end
 
 local function AutoHotelProcessRoom(AutoHotelRoomNum)
-	if AutoHotelProcessedRooms[AutoHotelRoomNum] or AutoHotelProcessingRooms[AutoHotelRoomNum] then return end
-	AutoHotelProcessingRooms[AutoHotelRoomNum] = true
+	local AutoHotelToken = AutoHotelGeneration
+	if AutoHotelProcessedRooms[AutoHotelRoomNum] or AutoHotelProcessingRooms[AutoHotelRoomNum] == AutoHotelToken then return end
+	AutoHotelProcessingRooms[AutoHotelRoomNum] = AutoHotelToken
 	task.wait(AutoHotelRoomProcessTime)
 	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
 	local AutoHotelRoom = AutoHotelCurrentRooms and AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum))
-	if Toggles.AutoHotel.Value and AutoHotelRoom and AutoHotelRoom.Parent == AutoHotelCurrentRooms then
+	if AutoHotelToken == AutoHotelGeneration and Toggles.AutoHotel.Value and AutoHotelRoom and AutoHotelRoom.Parent == AutoHotelCurrentRooms then
 		AutoHotelProcessedRooms[AutoHotelRoomNum] = true
 	end
-	AutoHotelProcessingRooms[AutoHotelRoomNum] = nil
+	if AutoHotelProcessingRooms[AutoHotelRoomNum] == AutoHotelToken then
+		AutoHotelProcessingRooms[AutoHotelRoomNum] = nil
+	end
 end
 
 local function AutoHotelRunLibrary()
@@ -2653,6 +2657,7 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 		AutoHotelLibraryRoomConnection:Disconnect()
 		AutoHotelLibraryRoomConnection = nil
 	end
+	AutoHotelGeneration += 1
 	if AutoHotelSeekConnection then
 		task.cancel(AutoHotelSeekConnection)
 		AutoHotelSeekConnection = nil
