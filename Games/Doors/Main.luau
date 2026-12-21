@@ -8491,22 +8491,40 @@ Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
 	if tick() - LastClean <= 0.5 then return end
 	LastClean = tick()
 
-	for ArrayName, Array in Objects do
-		local I = #Array
-		while I >= 1 do
-			local Object = Array[I]
-			if Object == nil or not Object:IsDescendantOf(Services.Workspace) then
-				table.remove(Array, I)
-				local Conn = ESPConnections[Object]
+	local RemovedConnections = {}
+	for _, Array in Objects do
+		local WriteIndex = 0
+		local ArrayLength = #Array
+		for ReadIndex = 1, ArrayLength do
+			local Object = Array[ReadIndex]
+			if Object and Object:IsDescendantOf(Services.Workspace) then
+				WriteIndex += 1
+				Array[WriteIndex] = Object
+			else
+				local Conn = Object and ESPConnections[Object]
 				if Conn then
 					Conn:Disconnect()
 					ESPConnections[Object] = nil
-					local Pos = table.find(Connections, Conn)
-					if Pos then table.remove(Connections, Pos) end
+					RemovedConnections[Conn] = true
 				end
 			end
-			I -= 1
 		end
+		for ClearIndex = ArrayLength, WriteIndex + 1, -1 do
+			Array[ClearIndex] = nil
+		end
+	end
+
+	local ConnectionWriteIndex = 0
+	local ConnectionCount = #Connections
+	for ReadIndex = 1, ConnectionCount do
+		local Connection = Connections[ReadIndex]
+		if not RemovedConnections[Connection] then
+			ConnectionWriteIndex += 1
+			Connections[ConnectionWriteIndex] = Connection
+		end
+	end
+	for ClearIndex = ConnectionCount, ConnectionWriteIndex + 1, -1 do
+		Connections[ClearIndex] = nil
 	end
 end)
 
