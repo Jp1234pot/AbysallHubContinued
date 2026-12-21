@@ -1221,47 +1221,51 @@ local function GetEffectsFromFrame(MainFrame)
 	return typeof(Effects) == "Instance" and Effects or nil
 end
 
-local function ResolveDoorNumber(Object, CurrentFloor)
-	if typeof(Object) ~= "Instance" then return nil end
-	local Parent = Object.Parent
-	local Grandparent = Parent and Parent.Parent
-	local Number = (Parent and tonumber(Parent.Name)) or (Grandparent and tonumber(Grandparent.Name))
-	if not Number then return nil end
-	if CurrentFloor == "Mines" then return Number + 100 end
-	if CurrentFloor == "Backdoor" then return Number - 50 end
-	return Number + 1
+local function ResolveDoorNumber(obj, floor)
+	if typeof(obj) ~= "Instance" then return nil end
+	local parent = obj.Parent
+	local grandparent = parent and parent.Parent
+	local number = (parent and tonumber(parent.Name)) or (grandparent and tonumber(grandparent.Name))
+	if not number or number ~= number or number == math.huge or number == -math.huge then return nil end
+	if floor == "Mines" then return number + 100 end
+	if floor == "Backdoor" then return number - 50 end
+	return number + 1
 end
 
-local function FormatDoorEspLabel(Object, CurrentFloor)
-	local Number = ResolveDoorNumber(Object, CurrentFloor)
-	if not Number then return nil end
-	return "Door " .. tostring(Number)
+local function FormatDoorEspLabel(obj, floor)
+	local number = ResolveDoorNumber(obj, floor)
+	if not number then return nil end
+	return "Door " .. tostring(number)
 end
 
-local function ApplyDoorEsp(Object, NumberObject, CurrentFloor, Color, AddFunction, RemoveFunction)
-	local Label = FormatDoorEspLabel(NumberObject or Object, CurrentFloor)
-	if not Label then
-		if RemoveFunction then RemoveFunction(Object) end
+local function ApplyDoorEsp(obj, numObj, floor, color, addFn, removeFn)
+	if typeof(obj) ~= "Instance" then return end
+	local label = FormatDoorEspLabel(numObj or obj, floor)
+	if not label then
+		if removeFn then removeFn(obj) end
 		return
 	end
-	if AddFunction then
-		AddFunction({ Object = Object, Text = Label, Color = Color }, true)
+	if addFn then
+		addFn({ Object = obj, Text = label, Color = color }, true)
 	end
 end
 
-local function SyncDoorEspList(List, Enabled, CurrentFloor, Color, AddFunction, RemoveFunction)
-	for _, Object in ipairs(List) do
-		if Enabled then
-			ApplyDoorEsp(Object, Object, CurrentFloor, Color, AddFunction, RemoveFunction)
-		elseif RemoveFunction then
-			RemoveFunction(Object)
+local function SyncDoorEspList(list, enabled, floor, color, addFn, removeFn)
+	if type(list) ~= "table" then return end
+	for _, obj in list do
+		if typeof(obj) == "Instance" then
+			if enabled then
+				ApplyDoorEsp(obj, obj, floor, color, addFn, removeFn)
+			elseif removeFn then
+				removeFn(obj)
+			end
 		end
 	end
 end
 
-Functions.GetDoorNumber = function(Object)
-	local Number = ResolveDoorNumber(Object, Floor)
-	return Number and tostring(Number) or nil
+Functions.GetDoorNumber = function(obj)
+	local number = ResolveDoorNumber(obj, Floor)
+	return number and tostring(number) or nil
 end
 
 Functions.GetLibraryCode = function()
@@ -6844,19 +6848,24 @@ Functions.HandleCharacter = function(NewCharacter)
 			end
 		end
 
-		if Globals.SelfKilled and Globals.MainUI:FindFirstChild("Statistics") then
-			Globals.MainUI.Statistics.Death.Text = "Died to Abysall Hub"
-		end
+		local UI = Globals and Globals.MainUI
+		if typeof(UI) == "Instance" then
+			local Statistics = UI:FindFirstChild("Statistics")
+			local DeathLabel = Statistics and Statistics:FindFirstChild("Death")
+			if DeathLabel and DeathLabel:IsA("TextLabel") then
+				if Globals.SelfKilled then
+					DeathLabel.Text = "Died to Abysall Hub"
+				elseif Globals.Deathing then
+					DeathLabel.Text = "Died to Verity"
+				end
+			end
 
-		if Globals.Deathing and Globals.MainUI:FindFirstChild("Statistics") then
-			Globals.MainUI.Statistics.Death.Text = "Died to Verity"
-		end
-
-		local MainFrame = Globals.MainUI:FindFirstChild("MainFrame")
-		local Effects = GetEffectsFromFrame(MainFrame)
-		local CrouchingEffect = Effects and Effects:FindFirstChild("Crouching")
-		if CrouchingEffect and CrouchingEffect:IsA("GuiObject") then
-			CrouchingEffect.Visible = Functions.IsCrouching()
+			local MainFrame = UI:FindFirstChild("MainFrame")
+			local Effects = GetEffectsFromFrame(MainFrame)
+			local CrouchingEffect = Effects and Effects:FindFirstChild("Crouching")
+			if CrouchingEffect and CrouchingEffect:IsA("GuiObject") then
+				CrouchingEffect.Visible = Functions.IsCrouching()
+			end
 		end
 
 		if (Toggles.CrouchSpoof.Value or Toggles.PositionSpoof.Value) and RemotesFolder:FindFirstChild("Crouch") then
