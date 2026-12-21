@@ -791,11 +791,17 @@ Library.Notify = function(Data, Body, Time)
 	Functions.Notify({ Title = Body, Time = Time or 5 })
 end
 
-if not LocalPlayer.Character or not CurrentRooms:FindFirstChildOfClass("Model") then
+local function IsGameReady()
+	CurrentRooms = Services.Workspace:FindFirstChild("CurrentRooms")
+	return LocalPlayer.Character ~= nil and CurrentRooms ~= nil and CurrentRooms:FindFirstChildOfClass("Model") ~= nil
+end
+
+if not IsGameReady() then
 	Functions.Notify({ Title = "Waiting for the game to load..." })
-	while not LocalPlayer.Character or not CurrentRooms:FindFirstChildOfClass("Model") do
+	while not Unloading and not IsGameReady() do
 		task.wait()
 	end
+	if Unloading then return end
 	task.wait(4)
 end
 
@@ -1789,7 +1795,9 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 		local AutoLibraryHintPaperObtained = false
 
 		local function AutoLibraryIsInRoom50(AutoLibraryObject)
-			return AutoLibraryObject
+			return AutoLibraryCurrentRooms == workspace:FindFirstChild("CurrentRooms")
+				and AutoLibraryRoom50.Parent == AutoLibraryCurrentRooms
+				and AutoLibraryObject
 				and AutoLibraryObject:IsDescendantOf(AutoLibraryRoom50)
 				and AutoLibraryObject:IsDescendantOf(AutoLibraryCurrentRooms)
 				and AutoLibraryObject:IsDescendantOf(workspace)
@@ -2078,7 +2086,9 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 		end
 
 		local function AutoBreakerRoomIsInRoom100(AutoBreakerRoomObject)
-			return AutoBreakerRoomObject
+			return AutoBreakerRoomCurrentRooms == workspace:FindFirstChild("CurrentRooms")
+				and AutoBreakerRoom100.Parent == AutoBreakerRoomCurrentRooms
+				and AutoBreakerRoomObject
 				and AutoBreakerRoomObject.Parent
 				and AutoBreakerRoomObject:IsDescendantOf(AutoBreakerRoom100)
 				and AutoBreakerRoomObject:IsDescendantOf(AutoBreakerRoomCurrentRooms)
@@ -6627,6 +6637,8 @@ Connections.TextBoxConnection2 = Services.UserInputService.TextBoxFocusReleased:
 end)
 
 Functions.HandleCharacter = function(NewCharacter)
+	if Unloading or not NewCharacter or NewCharacter ~= LocalPlayer.Character then return end
+
 	for _, Key in CharacterOldConnectionKeys do
 		if Connections[Key] then
 			Connections[Key]:Disconnect()
@@ -6634,20 +6646,32 @@ Functions.HandleCharacter = function(NewCharacter)
 		end
 	end
 
-	while not LocalPlayer.PlayerGui:FindFirstChild("MainUI") do
+	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not LocalPlayer.PlayerGui:FindFirstChild("MainUI") do
 		task.wait()
 	end
+	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
 
 	Character = NewCharacter
-	Humanoid = NewCharacter:WaitForChild("Humanoid", 9e9)
+	Humanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
+	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Humanoid do
+		task.wait()
+		Humanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
+	end
+	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Humanoid then return end
+
 	RootPart = NewCharacter:FindFirstChild("HumanoidRootPart")
 	Camera   = Services.Workspace.CurrentCamera
 
 	Globals.OldCamera = Camera
 	Globals.MainUI = LocalPlayer.PlayerGui.MainUI
 
-	Collision = NewCharacter:WaitForChild("Collision")
-	CollisionPart  = NewCharacter:FindFirstChild("CollisionPart") or NewCharacter:FindFirstChild("Collision")
+	Collision = NewCharacter:FindFirstChild("Collision")
+	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Collision do
+		task.wait()
+		Collision = NewCharacter:FindFirstChild("Collision")
+	end
+	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Collision then return end
+	CollisionPart = NewCharacter:FindFirstChild("CollisionPart") or Collision
 	CollisionClone = Collision:Clone()
 	CollisionClone.Parent = NewCharacter
 	CollisionClone.Name = "CollisionClone"
@@ -8703,19 +8727,34 @@ local function HandleEntitySpawn(Entity)
 	if not Model or not Model:IsA("Model") then return end
 
 	local EntityData = Entities[Model.Name]
-	if not EntityData then return end
+	if not EntityData or Unloading then return end
 	if Model:GetAttribute("Abysall_EntityHandled") then return end
 	Model:SetAttribute("Abysall_EntityHandled", true)
 
-	while not Model.PrimaryPart do
+	local PrimaryPartDeadline = os.clock() + 10
+	while not Model.PrimaryPart and os.clock() < PrimaryPartDeadline do
+		if Unloading or not Model:IsDescendantOf(Services.Workspace) then
+			Model:SetAttribute("Abysall_EntityHandled", nil)
+			return
+		end
 		for _, Child in Model:GetChildren() do
-			if Child:IsA("BasePart") then Model.PrimaryPart = Child end
+			if Child:IsA("BasePart") then
+				Model.PrimaryPart = Child
+				break
+			end
 		end
 		if not Model.PrimaryPart then task.wait() end
 	end
+	if Unloading or not Model:IsDescendantOf(Services.Workspace) or not Model.PrimaryPart then
+		Model:SetAttribute("Abysall_EntityHandled", nil)
+		return
+	end
 	task.wait(0.1)
-
-	if not Model.PrimaryPart or LocalPlayer:DistanceFromCharacter(Model.PrimaryPart.Position) >= 10000 then return end
+	if Unloading or not Model:IsDescendantOf(Services.Workspace) or not Model.PrimaryPart then
+		Model:SetAttribute("Abysall_EntityHandled", nil)
+		return
+	end
+	if LocalPlayer:DistanceFromCharacter(Model.PrimaryPart.Position) >= 10000 then return end
 
 	local Alias = EntityData.Alias
 	local RealAlias = Alias
@@ -8726,7 +8765,9 @@ local function HandleEntitySpawn(Entity)
 
 		if Model.Name == "RushMoving" and Model.PrimaryPart.Name ~= "RushNew" then
 			NotifyTitle = NotifyTitle:gsub("Rush", Model.PrimaryPart.Name)
-			NotifyImage = Model.PrimaryPart:WaitForChild("Attachment").ParticleEmitter.Texture
+			local Attachment = Model.PrimaryPart:FindFirstChild("Attachment")
+			local ParticleEmitter = Attachment and Attachment:FindFirstChildOfClass("ParticleEmitter")
+			NotifyImage = ParticleEmitter and ParticleEmitter.Texture or NotifyImage
 			Alias = Model.PrimaryPart.Name
 		end
 
@@ -8755,9 +8796,18 @@ local function HandleEntitySpawn(Entity)
 	end
 
 	if Model.Name == "Lookman" then
-		CurrentRooms.ChildAdded:Wait()
-		task.wait(10)
-		Model:Destroy()
+		local RoomSet = Services.Workspace:FindFirstChild("CurrentRooms")
+		local InitialChildCount = RoomSet and #RoomSet:GetChildren() or 0
+		local RoomWaitDeadline = os.clock() + 30
+		while not Unloading and Model:IsDescendantOf(Services.Workspace)
+			and RoomSet and RoomSet == Services.Workspace:FindFirstChild("CurrentRooms")
+			and #RoomSet:GetChildren() <= InitialChildCount and os.clock() < RoomWaitDeadline do
+			task.wait(0.1)
+		end
+		if not Unloading and Model:IsDescendantOf(Services.Workspace) then
+			task.wait(10)
+			if not Unloading and Model:IsDescendantOf(Services.Workspace) then Model:Destroy() end
+		end
 	end
 end
 
