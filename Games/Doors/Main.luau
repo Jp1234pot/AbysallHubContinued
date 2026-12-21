@@ -139,8 +139,8 @@ local OrbitDroppedItemsConnection
 local OrbitDroppedItemsAngle = 0
 local OrbitDroppedItemsLastTeleport = 0
 local OrbitDroppedItemsPauseUntil = 0
-local droppedItemsIntervalRunning = false
 local Connections = {}
+local Unloading = false
 
 
 
@@ -3553,15 +3553,18 @@ local function CleanupCreakAggressionMeter(CreakModel)
     CreakAggressionMetersTable[CreakModel] = nil
 
     if CreakMeterData.RenderConnection then
-        CreakMeterData.RenderConnection:Disconnect()
+        pcall(function() CreakMeterData.RenderConnection:Disconnect() end)
+        CreakMeterData.RenderConnection = nil
     end
     if CreakMeterData.DestroyConnection then
-        CreakMeterData.DestroyConnection:Disconnect()
+        pcall(function() CreakMeterData.DestroyConnection:Disconnect() end)
+        CreakMeterData.DestroyConnection = nil
     end
 
-    for _, CreakDrawingObject in ipairs(CreakMeterData.Drawings) do
+    for _, CreakDrawingObject in ipairs(CreakMeterData.Drawings or {}) do
         pcall(function() CreakDrawingObject:Remove() end)
     end
+    table.clear(CreakMeterData.Drawings or {})
 end
 
 local function GetCreakAggressionValue(CreakModel)
@@ -3695,8 +3698,15 @@ end
 
 local function StopCreakAggressionListener()
     if CreakAggressionChildAddedConnection then
-        CreakAggressionChildAddedConnection:Disconnect()
+        pcall(function() CreakAggressionChildAddedConnection:Disconnect() end)
         CreakAggressionChildAddedConnection = nil
+    end
+end
+
+local function CleanupCreakAggression()
+    StopCreakAggressionListener()
+    for CreakEntityModel in pairs(CreakAggressionMetersTable) do
+        pcall(CleanupCreakAggressionMeter, CreakEntityModel)
     end
 end
 
@@ -3714,11 +3724,7 @@ Toggles.CreakAggressionMeter:OnChanged(function(CreakToggleEnabled)
 
         StartCreakAggressionListener()
     else
-        StopCreakAggressionListener()
-
-        for CreakEntityModel in pairs(CreakAggressionMetersTable) do
-            CleanupCreakAggressionMeter(CreakEntityModel)
-        end
+        CleanupCreakAggression()
     end
 end)
 
@@ -4190,22 +4196,93 @@ Groupboxes.Stairwell_Experimental:AddSlider("DroppedItemsInterval", {
 	Tooltip = "How often dropped items are brought."
 })
 
-Toggles.EnableDroppedItemsInterval:OnChanged(function(enabled)
-	if enabled then
-		if droppedItemsIntervalRunning then return end
-		droppedItemsIntervalRunning = true
-		task.spawn(function()
-			while Toggles.EnableDroppedItemsInterval.Value do
-				BringDroppedItems()
-				local interval = Options.DroppedItemsInterval.Value
-				if interval <= 0 then
-					task.wait()
-				else
-					task.wait(interval)
-				end
+local IntervalWorkers = {
+	Normal = { Generation = 0, Active = false },
+	Halloween = { Generation = 0, Active = false }
+}
+
+local function IsIntervalWorkerCancelled(Mode, Generation, Toggle)
+	local Worker = IntervalWorkers[Mode]
+	return Unloading or not Worker or Worker.Generation ~= Generation or not Toggle.Value
+end
+
+local function InvalidateIntervalWorker(Mode)
+	local Worker = IntervalWorkers[Mode]
+	if not Worker then return end
+	Worker.Generation += 1
+	Worker.Active = false
+end
+
+local function InvalidateAllIntervalWorkers()
+	InvalidateIntervalWorker("Normal")
+	InvalidateIntervalWorker("Halloween")
+end
+
+local function ClampInterval(Slider)
+	local Value = Slider and Slider.Value
+	if type(Value) ~= "number" or Value ~= Value or Value == math.huge or Value == -math.huge or Value < 0 then
+		return 1
+	end
+	return math.clamp(Value, 0, 60)
+end
+
+local function BringDroppedItemsSafe(Mode, Generation, Toggle)
+	local DropsFolder = workspace:FindFirstChild("Drops")
+	if not DropsFolder or IsIntervalWorkerCancelled(Mode, Generation, Toggle) then return end
+
+	for _, Item in ipairs(DropsFolder:GetChildren()) do
+		if IsIntervalWorkerCancelled(Mode, Generation, Toggle) then return end
+		local CharacterModel = LocalPlayer and LocalPlayer.Character
+		local Root = CharacterModel and CharacterModel:FindFirstChild("HumanoidRootPart")
+		if not Root then return end
+
+		if Item:IsA("Model") then
+			Item:PivotTo(Root.CFrame)
+		elseif Item:IsA("BasePart") then
+			Item.CFrame = Root.CFrame
+		end
+	end
+end
+
+local function RunIntervalWorker(Mode, Toggle, Slider, Generation)
+	local Worker = IntervalWorkers[Mode]
+	local Success, ErrorMessage = pcall(function()
+		while not IsIntervalWorkerCancelled(Mode, Generation, Toggle) do
+			local ItemSuccess, ItemError = pcall(BringDroppedItemsSafe, Mode, Generation, Toggle)
+			if not ItemSuccess then warn(tostring(ItemError)) end
+			if IsIntervalWorkerCancelled(Mode, Generation, Toggle) then break end
+
+			local Interval = ClampInterval(Slider)
+			if Interval <= 0 then
+				task.wait()
+			else
+				task.wait(Interval)
 			end
-			droppedItemsIntervalRunning = false
-		end)
+		end
+	end)
+
+	if Worker and Worker.Generation == Generation then
+		Worker.Active = false
+	end
+	if not Success then warn(tostring(ErrorMessage)) end
+end
+
+local function StartIntervalWorker(Mode, Toggle, Slider, Enabled)
+	InvalidateIntervalWorker(Mode)
+	if not Enabled or Unloading then return end
+
+	local Worker = IntervalWorkers[Mode]
+	local Generation = Worker.Generation
+	Worker.Active = true
+	task.spawn(RunIntervalWorker, Mode, Toggle, Slider, Generation)
+end
+
+Toggles.EnableDroppedItemsInterval:OnChanged(function(Value)
+	local Enabled = Value == nil and Toggles.EnableDroppedItemsInterval.Value or Value
+	if Enabled then
+		StartIntervalWorker("Normal", Toggles.EnableDroppedItemsInterval, Options.DroppedItemsInterval, true)
+	else
+		InvalidateIntervalWorker("Normal")
 	end
 end)
 
@@ -4454,22 +4531,12 @@ Groupboxes.Halloween_Misc:AddSlider("DroppedItemsIntervalHalloween", {
 	Tooltip = "How often dropped items are brought."
 })
 
-Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(enabled)
-	if enabled then
-		if droppedItemsIntervalRunning then return end
-		droppedItemsIntervalRunning = true
-		task.spawn(function()
-			while Toggles.EnableDroppedItemsIntervalHalloween.Value do
-				BringDroppedItems()
-				local interval = Options.DroppedItemsIntervalHalloween.Value
-				if interval <= 0 then
-					task.wait()
-				else
-					task.wait(interval)
-				end
-			end
-			droppedItemsIntervalRunning = false
-		end)
+Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(Value)
+	local Enabled = Value == nil and Toggles.EnableDroppedItemsIntervalHalloween.Value or Value
+	if Enabled then
+		StartIntervalWorker("Halloween", Toggles.EnableDroppedItemsIntervalHalloween, Options.DroppedItemsIntervalHalloween, true)
+	else
+		InvalidateIntervalWorker("Halloween")
 	end
 end)
 
@@ -6885,12 +6952,15 @@ Functions.HandleHidingTransparency = function(Model)
 end
 
 Functions.HandleObject = function(Object)
+	if Unloading or typeof(Object) ~= "Instance" or not Object:IsDescendantOf(Services.Workspace) then return end
 	for _, Room in CurrentRooms:GetChildren() do
+		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
 		if Object:IsDescendantOf(Room) then
 			Object:SetAttribute("ParentRoom", tonumber(Room.Name))
 			break
 		end
 		task.wait()
+		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
 	end
 
 	if Object.Parent == CurrentRooms then
@@ -7639,7 +7709,13 @@ Connections.PromptAnimationFixer1 = Services.ProximityPromptService.PromptButton
 	end
 end)
 
+local PreviousObjectQueue = Globals.ObjectQueue
 Globals.ObjectQueue = {}
+local ObjectQueueHead = 1
+local ObjectQueueTail = 0
+local ObjectQueueProcessing = false
+local QueuedObjects = setmetatable({}, { __mode = "k" })
+
 local AllowedInstances = {
 	Lava=true, GoldPile=true, KeyObtain=true, Drakobloxxer=true, FuseObtain=true,
 	MinesGenerator=true, JeffTheKiller=true, Snare=true, FakeDoor=true, DoorFake=true, SideroomSpace=true,
@@ -7661,23 +7737,80 @@ local AllowedInstances = {
 	StairwellFireAlarm=true, ShoppingCart=true, Mirror=true, StairwellLockpickDoor=true, DepotHalloween=true
 }
 
-Functions.QueueObject = function(Object)
+local function IsQueueObjectEligible(Object)
+	if typeof(Object) ~= "Instance" or not Object:IsDescendantOf(Services.Workspace) then
+		return false
+	end
 	if TimeShowerClone and Object:IsDescendantOf(TimeShowerClone) then
-		return
+		return false
 	end
+
 	local IsHidingSpot = typeof(Object.Name) == "string" and string.find(string.lower(Object.Name), "hidingspot")
-	if not AllowedInstances[Object.Name] and not IsHidingSpot and Object.ClassName ~= "ProximityPrompt" and Object.Parent ~= CurrentRooms and not ItemNames[Object.Name] then
-		return
+	return AllowedInstances[Object.Name] == true
+		or IsHidingSpot ~= nil
+		or Object.ClassName == "ProximityPrompt"
+		or Object.Parent == CurrentRooms
+		or ItemNames[Object.Name] ~= nil
+end
+
+local function EnqueueObject(Object)
+	if not IsQueueObjectEligible(Object) or QueuedObjects[Object] then return end
+	ObjectQueueTail += 1
+	Globals.ObjectQueue[ObjectQueueTail] = Object
+	QueuedObjects[Object] = true
+end
+
+Functions.QueueObject = EnqueueObject
+
+if type(PreviousObjectQueue) == "table" then
+	local PreviousIndices = {}
+	for Index, Object in pairs(PreviousObjectQueue) do
+		if type(Index) == "number" and Index > 0 and Index % 1 == 0 and Object ~= nil then
+			table.insert(PreviousIndices, Index)
+		end
 	end
-	table.insert(Globals.ObjectQueue, Object)
+	table.sort(PreviousIndices)
+	for _, Index in ipairs(PreviousIndices) do
+		EnqueueObject(PreviousObjectQueue[Index])
+	end
+end
+
+local function DequeueObject()
+	if ObjectQueueHead > ObjectQueueTail then
+		ObjectQueueHead = 1
+		ObjectQueueTail = 0
+		return nil
+	end
+
+	local Object = Globals.ObjectQueue[ObjectQueueHead]
+	Globals.ObjectQueue[ObjectQueueHead] = nil
+	ObjectQueueHead += 1
+
+	if ObjectQueueHead > ObjectQueueTail then
+		ObjectQueueHead = 1
+		ObjectQueueTail = 0
+	end
+	return Object
 end
 
 Globals.QueueDone = true
 Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function()
-	local Object = table.remove(Globals.ObjectQueue, 1)
-	if Object then
-		Functions.HandleObject(Object)
+	if ObjectQueueProcessing then return end
+
+	local Object = DequeueObject()
+	if not Object then return end
+	if not IsQueueObjectEligible(Object) then
+		QueuedObjects[Object] = nil
+		return
 	end
+
+	ObjectQueueProcessing = true
+	task.spawn(function()
+		local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
+		QueuedObjects[Object] = nil
+		ObjectQueueProcessing = false
+		if not Success then warn(tostring(ErrorMessage)) end
+	end)
 end)
 
 for _, Object in Services.Workspace:GetDescendants() do
@@ -8208,16 +8341,21 @@ if LocalPlayer.Character then
 	task.spawn(function() Functions.HandleCharacter(LocalPlayer.Character) end)
 end
 
-LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
+Connections.LocalCharacterAdded = LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
+	if Unloading then return end
 	if Connections.MainHandler then
 		Connections.MainHandler:Disconnect()
 		Connections.MainHandler = nil
 	end
 	task.wait(0.5)
+	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
 	Functions.HandleCharacter(NewCharacter)
 end)
 
 Library:OnUnload(function()
+	Unloading = true
+	InvalidateAllIntervalWorkers()
+	CleanupCreakAggression()
 	StopTimeShower(true)
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
