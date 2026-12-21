@@ -2569,7 +2569,7 @@ local function AutoHotelRunLibrary()
 				end
 
 				for _, AutoHotelPrompt in ipairs(AutoHotelBook:GetDescendants()) do
-					if AutoHotelPrompt:IsA("ProximityPrompt") then
+					if AutoHotelPrompt:IsA("ProximityPrompt") and AutoHotelPrompt:IsDescendantOf(AutoHotelBook) and AutoHotelPrompt.Enabled then
 						fireproximityprompt(AutoHotelPrompt)
 					end
 				end
@@ -2601,7 +2601,7 @@ local function AutoHotelRunLibrary()
 				end
 
 				for _, AutoHotelPrompt in ipairs(AutoHotelPaper:GetDescendants()) do
-					if AutoHotelPrompt:IsA("ProximityPrompt") then
+					if AutoHotelPrompt:IsA("ProximityPrompt") and AutoHotelPrompt:IsDescendantOf(AutoHotelPaper) and AutoHotelPrompt.Enabled then
 						fireproximityprompt(AutoHotelPrompt)
 					end
 				end
@@ -4146,8 +4146,8 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 							local Prompt = Data.Prompts[Index]
 
 							if Prompt:IsDescendantOf(Model) and Prompt.Enabled and fireproximityprompt then
-									fireproximityprompt(Prompt)
-								end
+								fireproximityprompt(Prompt)
+							end
 						end
 
 						if keypress and keyrelease then
