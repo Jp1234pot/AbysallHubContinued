@@ -6192,35 +6192,101 @@ Groupboxes.Floors_Farming:AddButton({
 	DisabledTooltip = Globals.IncompatibleMessage
 })
 
-Toggles.KnobFarm:OnChanged(function(Value)
-    if Value then
-        Functions.Notify({Title = "Please collect some gold to earn knobs.", Body = "Click 'Start Knob Farm' when you're ready."})
-	else
-		Globals.KnobFarmStarted = false
-    end
-end)
-
 Globals.KnobFarmActive = false
 Globals.KnobFarmStarted = false
-Connections.KnobFarm = Services.RunService.Heartbeat:Connect(function()
-	if Toggles.KnobFarm.Value and Globals.KnobFarmStarted then
-		if not Globals.KnobFarmActive then
-			Globals.KnobFarmActive = true
-			if Functions.CheckCompatability({"replicatesignal"}) then
-				Abysall.Environment.replicatesignal(LocalPlayer.Kill)
-			else
-				LocalPlayer.Character.Humanoid.Health = 0
+local KnobFarmGeneration = 0
+local KnobFarmRespawnTimeout = 60
+
+local function IsKnobFarmCancelled(Generation)
+	return Unloading
+		or Generation ~= KnobFarmGeneration
+		or not Toggles.KnobFarm.Value
+		or not Globals.KnobFarmStarted
+end
+
+local function CancelKnobFarmWorker()
+	KnobFarmGeneration += 1
+	Globals.KnobFarmStarted = false
+	Globals.KnobFarmActive = false
+end
+
+local function RunKnobFarmWorker(Generation)
+	local AliveChangedConnection
+	local Success, ErrorMessage = pcall(function()
+		local StartingCharacter = LocalPlayer.Character
+		local StartingHumanoid = StartingCharacter and StartingCharacter:FindFirstChildOfClass("Humanoid")
+		if not StartingCharacter or not StartingHumanoid or StartingHumanoid.Health <= 0 then return end
+		if LocalPlayer:GetAttribute("Alive") ~= true then return end
+
+		local SawDeath = false
+		AliveChangedConnection = LocalPlayer:GetAttributeChangedSignal("Alive"):Connect(function()
+			if LocalPlayer:GetAttribute("Alive") ~= true then
+				SawDeath = true
 			end
-			while task.wait() do
-				if LocalPlayer:GetAttribute("Alive") then
+		end)
+
+		local KillRequested = false
+		if Functions.CheckCompatability({"replicatesignal"}) then
+			local SignalSuccess, KillSignal = pcall(function() return LocalPlayer.Kill end)
+			if SignalSuccess and KillSignal then
+				local KillSuccess = pcall(Abysall.Environment.replicatesignal, KillSignal)
+				KillRequested = KillSuccess
+			end
+		end
+
+		if not KillRequested and StartingHumanoid.Parent and StartingHumanoid.Health > 0 then
+			StartingHumanoid.Health = 0
+		end
+
+		local Deadline = os.clock() + KnobFarmRespawnTimeout
+		local Respawned = false
+		while not IsKnobFarmCancelled(Generation) and os.clock() < Deadline do
+			local Alive = LocalPlayer:GetAttribute("Alive")
+			if Alive ~= true then SawDeath = true end
+
+			if SawDeath and Alive == true then
+				local CurrentCharacter = LocalPlayer.Character
+				local CurrentHumanoid = CurrentCharacter and CurrentCharacter:FindFirstChildOfClass("Humanoid")
+				if CurrentHumanoid and CurrentHumanoid.Health > 0 then
+					Respawned = true
 					break
 				end
 			end
-			RemotesFolder.Statistics:FireServer()
-			task.wait(0.25)
-			Globals.KnobFarmActive = false
+			task.wait(0.1)
 		end
+
+		if IsKnobFarmCancelled(Generation) or not Respawned then return end
+
+		local StatisticsRemote = RemotesFolder and RemotesFolder:FindFirstChild("Statistics")
+		if not StatisticsRemote or not StatisticsRemote:IsA("RemoteEvent") then return end
+		if IsKnobFarmCancelled(Generation) then return end
+		StatisticsRemote:FireServer()
+		if not IsKnobFarmCancelled(Generation) then task.wait(0.25) end
+	end)
+
+	if AliveChangedConnection then
+		pcall(function() AliveChangedConnection:Disconnect() end)
 	end
+	if Generation == KnobFarmGeneration then
+		Globals.KnobFarmActive = false
+	end
+	if not Success then warn(tostring(ErrorMessage)) end
+end
+
+Toggles.KnobFarm:OnChanged(function(Value)
+	if Value then
+		Functions.Notify({Title = "Please collect some gold to earn knobs.", Body = "Click 'Start Knob Farm' when you're ready."})
+	else
+		CancelKnobFarmWorker()
+	end
+end)
+
+Connections.KnobFarm = Services.RunService.Heartbeat:Connect(function()
+	if Unloading or not Toggles.KnobFarm.Value or not Globals.KnobFarmStarted or Globals.KnobFarmActive then return end
+	Globals.KnobFarmActive = true
+	KnobFarmGeneration += 1
+	local Generation = KnobFarmGeneration
+	task.spawn(RunKnobFarmWorker, Generation)
 end)
 
 local MainHook
@@ -8355,6 +8421,7 @@ end)
 Library:OnUnload(function()
 	Unloading = true
 	InvalidateAllIntervalWorkers()
+	CancelKnobFarmWorker()
 	CleanupCreakAggression()
 	StopTimeShower(true)
 	for Key, Connection in Connections do
