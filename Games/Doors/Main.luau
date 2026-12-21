@@ -6830,9 +6830,13 @@ Functions.HandleCharacter = function(NewCharacter)
 		end
 	end
 
+	local LastAmbientColor = nil
+	local AmbientTween = nil
+
 	Connections.MainHandler = Services.RunService.RenderStepped:Connect(function()
-		if Services.Workspace:FindFirstChild("Camera") then
-			Camera = Services.Workspace:FindFirstChild("Camera")
+		local CurrentCamera = Services.Workspace.CurrentCamera
+		if CurrentCamera then
+			Camera = CurrentCamera
 		end
 
 		if Toggles.SpeedBoostToggle.Value then
@@ -6847,7 +6851,17 @@ Functions.HandleCharacter = function(NewCharacter)
 		Globals.IsLookman = Services.Workspace:FindFirstChild("BackdoorLookman") ~= nil
 
 		if Toggles.AmbientToggle.Value then
-			Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = Options.AmbientColor.Value }):Play()
+			local AmbientColor = Options.AmbientColor.Value
+			if AmbientColor ~= LastAmbientColor then
+				if AmbientTween then AmbientTween:Cancel() end
+				AmbientTween = Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = AmbientColor })
+				AmbientTween:Play()
+				LastAmbientColor = AmbientColor
+			end
+		elseif LastAmbientColor ~= nil then
+			if AmbientTween then AmbientTween:Cancel() end
+			AmbientTween = nil
+			LastAmbientColor = nil
 		end
 
 		if Main_Game then
@@ -6982,15 +6996,18 @@ Functions.HandleCharacter = function(NewCharacter)
 			Character:SetAttribute("Crouching", Functions.IsCrouching())
 		end
 
-		RayParams.FilterDescendantsInstances = { Character }
-		local TPOffset = CFrame.new(Options.ThirdPersonOffsetX.Value, Options.ThirdPersonOffsetY.Value, Options.ThirdPersonOffsetZ.Value)
-		local Direction = (Camera.CFrame * TPOffset).Position - Camera.CFrame.Position
-		local WallResult = Services.Workspace:Spherecast(Camera.CFrame.Position, 0.2, Direction, RayParams)
-
 		if Toggles.ThirdPersonToggle.Value then
-			if Toggles.ThirdPersonWallCheck.Value and WallResult and WallResult.Instance.CanCollide then
-				local NewPos = Camera.CFrame.Position + Direction.Unit * WallResult.Distance
-				Camera.CFrame = CFrame.new(NewPos, NewPos + Camera.CFrame.LookVector)
+			local TPOffset = CFrame.new(Options.ThirdPersonOffsetX.Value, Options.ThirdPersonOffsetY.Value, Options.ThirdPersonOffsetZ.Value)
+			if Toggles.ThirdPersonWallCheck.Value then
+				RayParams.FilterDescendantsInstances = { Character }
+				local Direction = (Camera.CFrame * TPOffset).Position - Camera.CFrame.Position
+				local WallResult = Services.Workspace:Spherecast(Camera.CFrame.Position, 0.2, Direction, RayParams)
+				if WallResult and WallResult.Instance.CanCollide then
+					local NewPos = Camera.CFrame.Position + Direction.Unit * WallResult.Distance
+					Camera.CFrame = CFrame.new(NewPos, NewPos + Camera.CFrame.LookVector)
+				else
+					Camera.CFrame = Camera.CFrame * TPOffset
+				end
 			else
 				Camera.CFrame = Camera.CFrame * TPOffset
 			end
@@ -7016,7 +7033,6 @@ Functions.HandleCharacter = function(NewCharacter)
 
 		if Toggles.FOVToggle.Value then
 			if Main_Game then
-				task.wait()
 				Main_Game.fovtarget = Options.FieldOfView.Value
 			else
 				Camera.FieldOfView = Options.FieldOfView.Value
@@ -7032,21 +7048,23 @@ Functions.HandleCharacter = function(NewCharacter)
 			RemotesFolder.CamLock:FireServer()
 		end
 
-		local ClosestPlayer = { Distance = math.huge, Object = nil }
-		for _, Player in Services.Players:GetPlayers() do
-			if Player.Character and Player ~= LocalPlayer then
-				local Root = Player.Character:FindFirstChild("HumanoidRootPart")
-				if Root then
-					local D = (Camera.CFrame.Position - Root.Position).Magnitude
-					if D < ClosestPlayer.Distance then
-						ClosestPlayer.Distance = D
-						ClosestPlayer.Object = Player
+		if LocalPlayer:GetAttribute("Alive") ~= true then
+			local ClosestPlayer = { Distance = math.huge, Object = nil }
+			for _, Player in Services.Players:GetPlayers() do
+				if Player.Character and Player ~= LocalPlayer then
+					local Root = Player.Character:FindFirstChild("HumanoidRootPart")
+					if Root then
+						local D = (Camera.CFrame.Position - Root.Position).Magnitude
+						if D < ClosestPlayer.Distance then
+							ClosestPlayer.Distance = D
+							ClosestPlayer.Object = Player
+						end
 					end
 				end
 			end
-		end
-		if ClosestPlayer.Object and LocalPlayer:GetAttribute("Alive") ~= true then
-			LocalPlayer:SetAttribute("CurrentRoom", ClosestPlayer.Object:GetAttribute("CurrentRoom"))
+			if ClosestPlayer.Object then
+				LocalPlayer:SetAttribute("CurrentRoom", ClosestPlayer.Object:GetAttribute("CurrentRoom"))
+			end
 		end
 	end)
 
@@ -7958,7 +7976,7 @@ Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function
 end)
 
 for _, Object in Services.Workspace:GetDescendants() do
-	task.spawn(function() Functions.QueueObject(Object) end)
+	Functions.QueueObject(Object)
 end
 
 Connections.InstanceHandler = Services.Workspace.DescendantAdded:Connect(function(Object)
