@@ -139,7 +139,7 @@ local OrbitDroppedItemsConnection
 local OrbitDroppedItemsAngle = 0
 local OrbitDroppedItemsLastTeleport = 0
 local OrbitDroppedItemsPauseUntil = 0
-local droppedItemsIntervalRunning = false
+local droppedItemsIntervalGeneration = { Normal = 0, Halloween = 0 }
 local Connections = {}
 
 
@@ -4191,22 +4191,20 @@ Groupboxes.Stairwell_Experimental:AddSlider("DroppedItemsInterval", {
 })
 
 Toggles.EnableDroppedItemsInterval:OnChanged(function(enabled)
-	if enabled then
-		if droppedItemsIntervalRunning then return end
-		droppedItemsIntervalRunning = true
-		task.spawn(function()
-			while Toggles.EnableDroppedItemsInterval.Value do
-				BringDroppedItems()
-				local interval = Options.DroppedItemsInterval.Value
-				if interval <= 0 then
-					task.wait()
-				else
-					task.wait(interval)
-				end
+	droppedItemsIntervalGeneration.Normal += 1
+	local generation = droppedItemsIntervalGeneration.Normal
+	if not enabled then return end
+	task.spawn(function()
+		while droppedItemsIntervalGeneration.Normal == generation and Toggles.EnableDroppedItemsInterval.Value do
+			BringDroppedItems()
+			local interval = Options.DroppedItemsInterval.Value
+			if interval <= 0 then
+				task.wait()
+			else
+				task.wait(interval)
 			end
-			droppedItemsIntervalRunning = false
-		end)
-	end
+		end
+	end)
 end)
 
 Groupboxes.Stairwell_Experimental:AddDivider()
@@ -4455,22 +4453,20 @@ Groupboxes.Halloween_Misc:AddSlider("DroppedItemsIntervalHalloween", {
 })
 
 Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(enabled)
-	if enabled then
-		if droppedItemsIntervalRunning then return end
-		droppedItemsIntervalRunning = true
-		task.spawn(function()
-			while Toggles.EnableDroppedItemsIntervalHalloween.Value do
-				BringDroppedItems()
-				local interval = Options.DroppedItemsIntervalHalloween.Value
-				if interval <= 0 then
-					task.wait()
-				else
-					task.wait(interval)
-				end
+	droppedItemsIntervalGeneration.Halloween += 1
+	local generation = droppedItemsIntervalGeneration.Halloween
+	if not enabled then return end
+	task.spawn(function()
+		while droppedItemsIntervalGeneration.Halloween == generation and Toggles.EnableDroppedItemsIntervalHalloween.Value do
+			BringDroppedItems()
+			local interval = Options.DroppedItemsIntervalHalloween.Value
+			if interval <= 0 then
+				task.wait()
+			else
+				task.wait(interval)
 			end
-			droppedItemsIntervalRunning = false
-		end)
-	end
+		end
+	end)
 end)
 
 Toggles.SkipCutscenesHalloween:OnChanged(function(val)
@@ -8218,6 +8214,8 @@ LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
 end)
 
 Library:OnUnload(function()
+	droppedItemsIntervalGeneration.Normal += 1
+	droppedItemsIntervalGeneration.Halloween += 1
 	StopTimeShower(true)
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
