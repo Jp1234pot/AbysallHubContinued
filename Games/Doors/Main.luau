@@ -887,8 +887,15 @@ FakeEvents.Shade.Name    = "ShadeResult"
 FakeEvents.A90.Name      = "A90"
 FakeEvents.Surge.Name    = "SurgeRemote"
 
-FakeEvents.Screech_Real = RemotesFolder:WaitForChild("Screech")
-FakeEvents.Shade_Real   = RemotesFolder:WaitForChild("ShadeResult")
+FakeEvents.Screech_Real = RemotesFolder:FindFirstChild("Screech")
+FakeEvents.Shade_Real   = RemotesFolder:FindFirstChild("ShadeResult")
+
+if not FakeEvents.Screech_Real or not FakeEvents.Shade_Real then
+	Functions.Notify({ Title = "Doors startup failed", Body = "Required remotes disappeared during initialization.", Time = 8 })
+	shared.Hastelepasta = false
+	getgenv().Abysall = nil
+	return
+end
 FakeEvents.A90_Real     = RemotesFolder:FindFirstChild("A90")
 FakeEvents.Surge_Real   = RemotesFolder:FindFirstChild("SurgeRemote")
 
