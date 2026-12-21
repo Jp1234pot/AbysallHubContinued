@@ -7883,37 +7883,52 @@ Functions.HandleObject = function(Object)
 end
 
 Connections.PromptAnimationFixer1 = Services.ProximityPromptService.PromptButtonHoldBegan:Connect(function(Object)
-	if not Object:GetAttribute("FakePrompt") then return end
+	if typeof(Object) ~= "Instance" or not Object:IsA("ProximityPrompt") or not Object.Parent or not Object:GetAttribute("FakePrompt") then return end
+	local Prompt = Object
+	local OriginalParent = Prompt.Parent
+	local ParentName = OriginalParent.Name
+	local Grandparent = OriginalParent.Parent
+	local function IsAttached()
+		return Prompt.Parent == OriginalParent and Prompt:IsDescendantOf(Services.Workspace)
+	end
 	local ToolNames = { "Lockpick","Shears","SkeletonKey","Key","GeneratorFuse","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
 	local AnimateToolNames = { "Lockpick","Shears","SkeletonKey","Key","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
 	local Tool
 	for _, N in ToolNames do Tool = Character:FindFirstChild(N) if Tool then break end end
 
-	local Prompt = Object
 	local LockPromptNames = { UnlockPrompt=true, SkullPrompt=true, LockPrompt=true, ThingToEnable=true, FusesPrompt=true }
-	local IsLockPrompt = LockPromptNames[Object.Name]
-		or (Object.Parent and Object.Parent:GetAttribute("Locked") == true)
-		or (Object.Parent and Object.Parent.Parent and Object.Parent.Parent.Name == "Locker_Small_Locked" and Object.Name == "ActivateEventPrompt")
+	local IsLockPrompt = LockPromptNames[Prompt.Name]
+		or OriginalParent:GetAttribute("Locked") == true
+		or (Grandparent and Grandparent.Name == "Locker_Small_Locked" and Prompt.Name == "ActivateEventPrompt")
 	if IsLockPrompt then
 		if Options.AutoInteractIgnoreList.Value["Locks"] then return end
 		local KeyItems = { "Key","GeneratorFuse","KeyBackdoor","KeyElectrical","KeyIron","Lockpick","SkeletonKey","Shears","Multitool" }
 		local OffhandKeyItems = { "Key","GeneratorFuse","KeyElectrical","KeyIron" }
 		local HasKey = false
 		for _, K in KeyItems do if Functions.HasItem(K, true) then HasKey = true break end end
+		if not IsAttached() then return end
 		for _, K in OffhandKeyItems do if Functions.HasItem(K) then HasKey = true break end end
-		if not HasKey then return end
+		if not HasKey or not IsAttached() then return end
 	end
 
-	if Prompt.Parent.Name == "CuttableVines" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Chest_Vine" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Cellar" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
-	if Prompt.Parent.Name == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
-	if Prompt.Parent.Name == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
-	if Functions.HasItem("Shears", true) and IsLockPrompt and Prompt.Parent.Name ~= "CuttableVines" and Prompt.Parent.Name ~= "Chest_Vine" and Prompt.Parent.Name ~= "Cellar" then return end
-	
-	if Tool and table.find(AnimateToolNames, Tool.Name) and Globals.UseAnimation then
+	if (ParentName == "CuttableVines" or ParentName == "Chest_Vine" or ParentName == "Cellar") and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
+	if not IsAttached() then return end
+	if ParentName == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
+	if not IsAttached() then return end
+	if (ParentName == "Lock1" or ParentName == "Lock2") and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
+	if not IsAttached() then return end
+	if Functions.HasItem("Shears", true) and IsLockPrompt and ParentName ~= "CuttableVines" and ParentName ~= "Chest_Vine" and ParentName ~= "Cellar" then return end
+	if not IsAttached() then return end
+
+	if Tool and table.find(AnimateToolNames, Tool.Name) and Globals.UseAnimation and Globals.UseAnimationBreak then
 		Globals.UseAnimationBreak:Stop()
 		Globals.UseAnimation:Stop()
 		Globals.UseAnimation:Play()
-		if Tool.Name == "Shears" then Tool:WaitForChild("Handle"):WaitForChild("sound_prompt"):Play() end
+		if Tool.Name == "Shears" then
+			local Handle = Tool:FindFirstChild("Handle")
+			local Sound = Handle and Handle:FindFirstChild("sound_prompt")
+			if Sound and Sound:IsA("Sound") then Sound:Play() end
+		end
 	end
 end)
 
@@ -8273,7 +8288,7 @@ local function IsExcludedPrompt(Prompt)
 	return FourthAncestor ~= nil and FourthAncestor.Name == "CandyVault"
 end
 
-Functions.TriggerPrompt = function(Prompt)
+local function TriggerPromptInternal(Prompt)
 	if IsExcludedPrompt(Prompt) then return end
 	if Character:GetAttribute("Hiding") == true then return end
 	local HidingSpot = GetHidingSpotModel(Prompt)
@@ -8375,6 +8390,14 @@ Functions.TriggerPrompt = function(Prompt)
 	TriggerDebounce = true
 	if Floor == "OldHotel" then task.wait() end
 	TriggerDebounce = false
+end
+local TriggeringPrompts = setmetatable({}, { __mode = "k" })
+Functions.TriggerPrompt = function(Prompt)
+	if not IsValidPrompt(Prompt) or TriggeringPrompts[Prompt] then return end
+	TriggeringPrompts[Prompt] = true
+	local Ok, Err = xpcall(function() TriggerPromptInternal(Prompt) end, debug.traceback)
+	TriggeringPrompts[Prompt] = nil
+	if not Ok then warn("[Abysall] AutoInteract prompt failed: " .. tostring(Err)) end
 end
 
 Globals.LastAutoInteractFire = tick()
