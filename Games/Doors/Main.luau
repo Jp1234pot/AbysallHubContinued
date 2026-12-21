@@ -8174,6 +8174,7 @@ Functions.ForceFirePrompt = envFire
 if not Functions.FirePrompt then
 	Functions.FirePrompt = function(Prompt)
 		if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
+			or not Prompt:IsDescendantOf(Services.Workspace)
 			or PromptCooldown[Prompt] or PromptQueued[Prompt] or not Camera
 		then return end
 		PromptQueueTail += 1
@@ -8193,7 +8194,9 @@ if not Functions.FirePrompt then
 			PromptsToFire[PromptQueueHead] = nil
 			PromptQueueHead += 1
 			PromptQueued[Prompt] = nil
-			if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent then continue end
+			if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
+				or not Prompt:IsDescendantOf(Services.Workspace)
+			then continue end
 			PromptCooldown[Prompt] = true
 
 			local OldDist, OldEnable, OldParent, OldHold, OldLOS
