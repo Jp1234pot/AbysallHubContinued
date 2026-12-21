@@ -6852,7 +6852,7 @@ Functions.HandleCharacter = function(NewCharacter)
 		if typeof(UI) == "Instance" then
 			local Statistics = UI:FindFirstChild("Statistics")
 			local DeathLabel = Statistics and Statistics:FindFirstChild("Death")
-			if DeathLabel and DeathLabel:IsA("TextLabel") then
+			if DeathLabel and (DeathLabel:IsA("TextLabel") or DeathLabel:IsA("TextButton")) then
 				if Globals.SelfKilled then
 					DeathLabel.Text = "Died to Abysall Hub"
 				elseif Globals.Deathing then
