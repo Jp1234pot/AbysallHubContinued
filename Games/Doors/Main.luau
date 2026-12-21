@@ -3701,6 +3701,13 @@ local function StopCreakAggressionListener()
     end
 end
 
+local function CleanupAllCreakAggressionMeters()
+    StopCreakAggressionListener()
+    for CreakEntityModel in pairs(CreakAggressionMetersTable) do
+        CleanupCreakAggressionMeter(CreakEntityModel)
+    end
+end
+
 Toggles.CreakAggressionMeter:OnChanged(function(CreakToggleEnabled)
     if CreakToggleEnabled then
         for _, CreakEntityModel in ipairs(Objects.Entities or {}) do
@@ -3715,11 +3722,7 @@ Toggles.CreakAggressionMeter:OnChanged(function(CreakToggleEnabled)
 
         StartCreakAggressionListener()
     else
-        StopCreakAggressionListener()
-
-        for CreakEntityModel in pairs(CreakAggressionMetersTable) do
-            CleanupCreakAggressionMeter(CreakEntityModel)
-        end
+        CleanupAllCreakAggressionMeters()
     end
 end)
 
@@ -8266,6 +8269,7 @@ end)
 
 Library:OnUnload(function()
 	LibraryUnloading = true
+	CleanupAllCreakAggressionMeters()
 	KnobFarmGeneration += 1
 	droppedItemsIntervalGeneration.Normal += 1
 	droppedItemsIntervalGeneration.Halloween += 1
