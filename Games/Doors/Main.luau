@@ -3639,11 +3639,7 @@ local function CleanupCreakAggressionMeter(CreakModel)
     table.clear(CreakMeterData.Drawings or {})
 end
 
-local function GetCreakAggressionValue(CreakModel)
-    local CreakAnimator = CreakModel:FindFirstChildOfClass("Animator")
-        or (CreakModel:FindFirstChild("AnimationController") and CreakModel.AnimationController:FindFirstChildOfClass("Animator"))
-        or CreakModel:FindFirstChildOfClass("AnimationController")
-
+local function GetCreakAggressionValue(CreakAnimator)
     if not CreakAnimator then return nil end
 
     for _, CreakAnimationTrack in ipairs(CreakAnimator:GetPlayingAnimationTracks()) do
@@ -3703,7 +3699,13 @@ local function AddCreakAggressionMeter(CreakModel)
     local CreakHeadPart = CreakModel:FindFirstChild("Head")
     if not CreakHeadPart or not CreakHeadPart:IsA("BasePart") then return end
 
+    local CreakAnimationController = CreakModel:FindFirstChild("AnimationController")
+    local CreakAnimator = CreakModel:FindFirstChildOfClass("Animator")
+        or (CreakAnimationController and CreakAnimationController:FindFirstChildOfClass("Animator"))
+        or CreakModel:FindFirstChildOfClass("AnimationController")
+
     local CreakMeterData = CreateCreakAggressionDrawings()
+    CreakMeterData.Animator = CreakAnimator
     CreakAggressionMetersTable[CreakModel] = CreakMeterData
 
     CreakMeterData.RenderConnection = RunService.RenderStepped:Connect(function()
@@ -3729,7 +3731,7 @@ local function AddCreakAggressionMeter(CreakModel)
         CreakMeterData.BarBackground.Position = Vector2.new(CreakScreenPosition.X - 56, CreakScreenPosition.Y - 6)
         CreakMeterData.BarFill.Position = CreakMeterData.BarBackground.Position
 
-        local CreakAggressionValue = GetCreakAggressionValue(CreakModel)
+        local CreakAggressionValue = GetCreakAggressionValue(CreakMeterData.Animator)
 
         if not CreakAggressionValue then
             CreakMeterData.TitleText.Text = "Aggression --%"
