@@ -6660,7 +6660,12 @@ Functions.HandleCharacter = function(NewCharacter)
 	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Humanoid then return end
 
 	RootPart = NewCharacter:FindFirstChild("HumanoidRootPart")
-	Camera   = Services.Workspace.CurrentCamera
+	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not RootPart do
+		task.wait()
+		RootPart = NewCharacter:FindFirstChild("HumanoidRootPart")
+	end
+	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not RootPart then return end
+	Camera = Services.Workspace.CurrentCamera
 
 	Globals.OldCamera = Camera
 	Globals.MainUI = LocalPlayer.PlayerGui.MainUI
