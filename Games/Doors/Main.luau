@@ -8758,15 +8758,24 @@ Library:OnUnload(function()
 	Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = OldAmbient }):Play()
 
 	for _, Prompt in Objects.Prompts do
-		if FakePrompts[Prompt] then
-			FakePrompts[Prompt].Parent = Prompt.Parent
-			Prompt:Destroy()
+		local OriginalPrompt = FakePrompts[Prompt]
+		if OriginalPrompt then
+			local RestoreParent = Prompt.Parent
+			if RestoreParent then
+				pcall(function() OriginalPrompt.Parent = RestoreParent end)
+			end
+			FakePrompts[Prompt] = nil
+			pcall(function() Prompt:Destroy() end)
 		end
-		if Prompt.Parent then
-			Prompt.HoldDuration = Prompt:GetAttribute("HoldDuration_Old") or Prompt.HoldDuration
-			Prompt.RequiresLineOfSight = Prompt:GetAttribute("RequiresLineOfSight_Old") or Prompt.RequiresLineOfSight
-			Prompt.MaxActivationDistance = Prompt:GetAttribute("MaxActivationDistance_Old") or Prompt.MaxActivationDistance
-		end
+		pcall(function()
+			if not Prompt.Parent then return end
+			local OldHold = Prompt:GetAttribute("HoldDuration_Old")
+			local OldLOS = Prompt:GetAttribute("RequiresLineOfSight_Old")
+			local OldDistance = Prompt:GetAttribute("MaxActivationDistance_Old")
+			if OldHold ~= nil then Prompt.HoldDuration = OldHold end
+			if OldLOS ~= nil then Prompt.RequiresLineOfSight = OldLOS end
+			if OldDistance ~= nil then Prompt.MaxActivationDistance = OldDistance end
+		end)
 	end
 
 	Character:SetAttribute("CanJump",  OldJump)
