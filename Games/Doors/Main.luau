@@ -3192,20 +3192,21 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 		end)
 	end
 
-local function ProcessHonchoRoom(Room)
+	local function ProcessHonchoRoom(Room)
 		local RoomNumber = tonumber(Room.Name)
-		if not RoomNumber or Room.Parent ~= CurrentRooms or HonchoProcessedRooms[Room] then return end
+		if not RoomNumber or Room.Parent ~= CurrentRooms then return end
 		local Token = HonchoGeneration
-		HonchoProcessedRooms[Room] = true
+		if HonchoProcessedRooms[Room] == Token then return end
+		HonchoProcessedRooms[Room] = Token
 		task.wait(3)
 		if Token ~= HonchoGeneration or not Toggles.HonchoCorrectBoxESP.Value
 			or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") or Room.Parent ~= CurrentRooms then
-			HonchoProcessedRooms[Room] = nil
+			if HonchoProcessedRooms[Room] == Token then HonchoProcessedRooms[Room] = nil end
 			return
 		end
 		local HonchoRoom = Room:FindFirstChild("ArchivesHonchoRoom", true)
 		if not HonchoRoom then
-			HonchoProcessedRooms[Room] = nil
+			if HonchoProcessedRooms[Room] == Token then HonchoProcessedRooms[Room] = nil end
 			return
 		end
 		local BoxIDs = {}
@@ -3231,7 +3232,7 @@ local function ProcessHonchoRoom(Room)
 			end
 		end
 		if not next(BoxIDs) then
-			HonchoProcessedRooms[Room] = nil
+			if HonchoProcessedRooms[Room] == Token then HonchoProcessedRooms[Room] = nil end
 			return
 		end
 		for _, Child in ipairs(HonchoRoom:GetDescendants()) do
@@ -3286,6 +3287,14 @@ local function ProcessHonchoRoom(Room)
 			local Entries = HonchoDepositCache[tostring(BoxID)]
 			local ParentRoom = Box:GetAttribute("ParentRoom")
 			local Entry = Entries and Entries[tostring(ParentRoom)]
+			if not Entry and ParentRoom == nil and Entries then
+				local Candidate
+				for _, PossibleEntry in pairs(Entries) do
+					if Candidate then Candidate = nil break end
+					Candidate = PossibleEntry
+				end
+				Entry = Candidate
+			end
 			local DepositRoom = Entry and Entry.Room
 			local Deposit = Entry and Entry.Deposit
 			if not DepositRoom or not Deposit or DepositRoom.Parent ~= CurrentRooms
