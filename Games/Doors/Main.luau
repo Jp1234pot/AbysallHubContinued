@@ -6121,35 +6121,83 @@ Groupboxes.Floors_Farming:AddButton({
 	DisabledTooltip = Globals.IncompatibleMessage
 })
 
+local KnobFarmGeneration = 0
+local KnobFarmRespawnTimeout = 60
+
 Toggles.KnobFarm:OnChanged(function(Value)
+	KnobFarmGeneration += 1
     if Value then
         Functions.Notify({Title = "Please collect some gold to earn knobs.", Body = "Click 'Start Knob Farm' when you're ready."})
 	else
 		Globals.KnobFarmStarted = false
+		Globals.KnobFarmActive = false
     end
 end)
 
 Globals.KnobFarmActive = false
 Globals.KnobFarmStarted = false
 Connections.KnobFarm = Services.RunService.Heartbeat:Connect(function()
-	if Toggles.KnobFarm.Value and Globals.KnobFarmStarted then
-		if not Globals.KnobFarmActive then
-			Globals.KnobFarmActive = true
-			if Functions.CheckCompatability({"replicatesignal"}) then
-				Abysall.Environment.replicatesignal(LocalPlayer.Kill)
-			else
-				LocalPlayer.Character.Humanoid.Health = 0
+	if not Toggles.KnobFarm.Value or not Globals.KnobFarmStarted or Globals.KnobFarmActive then return end
+	Globals.KnobFarmActive = true
+	local generation = KnobFarmGeneration
+	task.spawn(function()
+		local success, completed = pcall(function()
+			if generation ~= KnobFarmGeneration or not Toggles.KnobFarm.Value or not Globals.KnobFarmStarted then
+				return false
 			end
-			while task.wait() do
-				if LocalPlayer:GetAttribute("Alive") then
-					break
+
+			local killed = false
+			if Functions.CheckCompatability({"replicatesignal"}) then
+				local signalSuccess, killSignal = pcall(function() return LocalPlayer.Kill end)
+				if signalSuccess and killSignal then
+					killed = pcall(function()
+						Abysall.Environment.replicatesignal(killSignal)
+					end)
 				end
 			end
-			RemotesFolder.Statistics:FireServer()
+
+			if not killed then
+				local character = LocalPlayer.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if humanoid and humanoid.Health > 0 then
+					humanoid.Health = 0
+					killed = true
+				end
+			end
+			if not killed then return false end
+
+			local sawDeath = LocalPlayer:GetAttribute("Alive") ~= true
+			local deadline = os.clock() + KnobFarmRespawnTimeout
+			while generation == KnobFarmGeneration and Toggles.KnobFarm.Value and Globals.KnobFarmStarted and os.clock() < deadline do
+				local alive = LocalPlayer:GetAttribute("Alive") == true
+				if not alive then
+					sawDeath = true
+				elseif sawDeath then
+					break
+				end
+				task.wait(0.1)
+			end
+
+			if generation ~= KnobFarmGeneration or not Toggles.KnobFarm.Value or not Globals.KnobFarmStarted then
+				return false
+			end
+			if not sawDeath or LocalPlayer:GetAttribute("Alive") ~= true then return false end
+
+			local statistics = RemotesFolder and RemotesFolder:FindFirstChild("Statistics")
+			if not statistics or not statistics:IsA("RemoteEvent") then return false end
+			statistics:FireServer()
 			task.wait(0.25)
+			return true
+		end)
+
+		if generation == KnobFarmGeneration then
 			Globals.KnobFarmActive = false
+			if not success or completed ~= true then
+				Globals.KnobFarmStarted = false
+				if not success then warn("[KnobFarm] " .. tostring(completed)) end
+			end
 		end
-	end
+	end)
 end)
 
 local MainHook
@@ -8214,6 +8262,7 @@ LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
 end)
 
 Library:OnUnload(function()
+	KnobFarmGeneration += 1
 	droppedItemsIntervalGeneration.Normal += 1
 	droppedItemsIntervalGeneration.Halloween += 1
 	StopTimeShower(true)
