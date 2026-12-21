@@ -7781,6 +7781,7 @@ local ObjectQueueHead = 1
 local ObjectQueueTail = 0
 local ObjectQueueProcessing = false
 local QueuedObjects = setmetatable({}, { __mode = "k" })
+local ProcessedObjects = setmetatable({}, { __mode = "k" })
 
 local AllowedInstances = {
 	Lava=true, GoldPile=true, KeyObtain=true, Drakobloxxer=true, FuseObtain=true,
@@ -7820,7 +7821,7 @@ local function IsQueueObjectEligible(Object)
 end
 
 local function EnqueueObject(Object)
-	if not IsQueueObjectEligible(Object) or QueuedObjects[Object] then return end
+	if not IsQueueObjectEligible(Object) or QueuedObjects[Object] or ProcessedObjects[Object] then return end
 	ObjectQueueTail += 1
 	Globals.ObjectQueue[ObjectQueueTail] = Object
 	QueuedObjects[Object] = true
@@ -7873,6 +7874,7 @@ Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function
 	ObjectQueueProcessing = true
 	task.spawn(function()
 		local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
+		if Success then ProcessedObjects[Object] = true end
 		QueuedObjects[Object] = nil
 		ObjectQueueProcessing = false
 		if not Success then warn(tostring(ErrorMessage)) end
