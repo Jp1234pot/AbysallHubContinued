@@ -5960,28 +5960,14 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 
 		local Finished = false
 		local Start = tick()
-
-		local StepConnection = Services.RunService.RenderStepped:Connect(function()
-			if Stuck or not Toggles.RoomsAutoWalk.Value then Finished = true return end
-
-			local NewTarget = Functions.RoomsAutoWalk.GetPathfindTarget()
-			if NewTarget and NewTarget:FindFirstChild("HidePrompt") and not TargetPart:FindFirstChild("HidePrompt") then
-				Finished = true return
-			end
-			if TargetPart:FindFirstChild("HidePrompt") then
-				local HidePrompt = TargetPart:FindFirstChild("HidePrompt")
-				if LocalPlayer:DistanceFromCharacter(TargetPosition) < HidePrompt.MaxActivationDistance
-					and Character:GetAttribute("Hiding") ~= true
-				then
-					Functions.ForceFirePrompt(HidePrompt)
-				end
-			end
-			local FlatPos = Vector3.new(Waypoint.Position.X, RootPart.Position.Y, Waypoint.Position.Z)
-			if LocalPlayer:DistanceFromCharacter(FlatPos) < 5 then Finished = true end
-			Humanoid:MoveTo(Waypoint.Position)
-		end)
+		local LastTargetCheck = 0
 
 		while not Finished do
+			if Stuck or not Toggles.RoomsAutoWalk.Value then
+				Finished = true
+				break
+			end
+
 			if tick() - Start > Options.RoomsAutoWalkPathfindTimeout.Value then
 				local StuckBlock = Instance.new("Part", Globals.RoomsNodesFolder)
 				StuckBlock.Transparency = 1
@@ -5996,9 +5982,34 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 				Stuck = true
 				break
 			end
-			task.wait()
+
+			local NewTarget = Functions.RoomsAutoWalk.GetPathfindTarget()
+			if NewTarget and NewTarget:FindFirstChild("HidePrompt") and not TargetPart:FindFirstChild("HidePrompt") then
+				Finished = true
+				break
+			end
+
+			if TargetPart:FindFirstChild("HidePrompt") then
+				local HidePrompt = TargetPart:FindFirstChild("HidePrompt")
+				if LocalPlayer:DistanceFromCharacter(TargetPosition) < HidePrompt.MaxActivationDistance
+					and Character:GetAttribute("Hiding") ~= true
+				then
+					Functions.ForceFirePrompt(HidePrompt)
+				end
+			end
+
+			local FlatPos = Vector3.new(Waypoint.Position.X, RootPart.Position.Y, Waypoint.Position.Z)
+			if LocalPlayer:DistanceFromCharacter(FlatPos) < 5 then
+				Finished = true
+				break
+			end
+
+			if tick() - LastTargetCheck >= 0.1 then
+				Humanoid:MoveTo(Waypoint.Position)
+				LastTargetCheck = tick()
+			end
+			task.wait(0.1)
 		end
-		StepConnection:Disconnect()
 		Humanoid:MoveTo(RootPart.Position)
 	end
 
