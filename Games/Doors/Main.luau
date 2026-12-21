@@ -447,18 +447,13 @@ local RemotesFolder   = Services.ReplicatedStorage:FindFirstChild("RemotesFolder
 local LiveModifiers   = Services.ReplicatedStorage:FindFirstChild("LiveModifiers")
 local FloorReplicated = Services.ReplicatedStorage:FindFirstChild("FloorReplicated")
 
-local CurrentRooms    = Services.Workspace:FindFirstChild("CurrentRooms")
-
-local Drops           = Services.Workspace:FindFirstChild("Drops")
-local GameData        = Services.ReplicatedStorage:WaitForChild("GameData")
-local Floor           = GameData:WaitForChild("Floor").Value
-local LatestRoom      = GameData:WaitForChild("LatestRoom")
-local FinishedLoadingRoom = GameData:FindFirstChild("FinishedLoadingRoom")
+local CurrentRooms
+local Drops = Services.Workspace:FindFirstChild("Drops")
+local GameData
+local Floor
+local LatestRoom
+local FinishedLoadingRoom
 local RunService = game:GetService("RunService")
-
-if FinishedLoadingRoom then
-	FinishedLoadingRoom:Destroy()
-end
 
 local function GetHiddenContainer()
 	if Functions.CheckCompatability({"gethui"}) then
@@ -791,18 +786,80 @@ Library.Notify = function(Data, Body, Time)
 	Functions.Notify({ Title = Body, Time = Time or 5 })
 end
 
-local function IsGameReady()
-	CurrentRooms = Services.Workspace:FindFirstChild("CurrentRooms")
-	return LocalPlayer.Character ~= nil and CurrentRooms ~= nil and CurrentRooms:FindFirstChildOfClass("Model") ~= nil
+local function ResolveStartupState()
+	local ReplicatedStorage = Services.ReplicatedStorage
+	local Workspace = Services.Workspace
+	local StartupDeadline = os.clock() + 120
+	local LastMissingState = nil
+
+	while not Unloading and os.clock() < StartupDeadline do
+		local CandidateGameData = ReplicatedStorage:FindFirstChild("GameData")
+		local CandidateFloor = CandidateGameData and CandidateGameData:FindFirstChild("Floor")
+		local CandidateLatestRoom = CandidateGameData and CandidateGameData:FindFirstChild("LatestRoom")
+		local CandidateCurrentRooms = Workspace:FindFirstChild("CurrentRooms")
+		local CandidateCharacter = LocalPlayer.Character
+		local CandidateHumanoid = CandidateCharacter and CandidateCharacter:FindFirstChildOfClass("Humanoid")
+		local CandidateRootPart = CandidateCharacter and CandidateCharacter:FindFirstChild("HumanoidRootPart")
+
+		local Ready = CandidateGameData ~= nil
+			and CandidateFloor ~= nil
+			and CandidateFloor.Value ~= nil
+			and tostring(CandidateFloor.Value) ~= ""
+			and CandidateLatestRoom ~= nil
+			and CandidateCurrentRooms ~= nil
+			and CandidateCurrentRooms:FindFirstChildOfClass("Model") ~= nil
+			and CandidateCharacter ~= nil
+			and CandidateCharacter == LocalPlayer.Character
+			and CandidateHumanoid ~= nil
+			and CandidateRootPart ~= nil
+
+		if Ready then
+			GameData = CandidateGameData
+			Floor = CandidateFloor.Value
+			LatestRoom = CandidateLatestRoom
+			CurrentRooms = CandidateCurrentRooms
+			FinishedLoadingRoom = GameData:FindFirstChild("FinishedLoadingRoom")
+			Drops = Workspace:FindFirstChild("Drops")
+			return true
+		end
+
+		local MissingState = table.concat({
+			CandidateGameData and "" or "ReplicatedStorage.GameData",
+			CandidateFloor and "" or "GameData.Floor",
+			CandidateLatestRoom and "" or "GameData.LatestRoom",
+			CandidateCurrentRooms and CandidateCurrentRooms:FindFirstChildOfClass("Model") and "" or "Workspace.CurrentRooms model",
+			CandidateCharacter and CandidateHumanoid and CandidateRootPart and "" or "complete character"
+		}, ", ")
+		if MissingState ~= LastMissingState then
+			LastMissingState = MissingState
+		end
+		task.wait(0.2)
+	end
+
+	return false, Unloading and "startup cancelled" or ("timed out waiting for: " .. tostring(LastMissingState))
 end
 
-if not IsGameReady() then
-	Functions.Notify({ Title = "Waiting for the game to load..." })
-	while not Unloading and not IsGameReady() do
-		task.wait()
-	end
-	if Unloading then return end
-	task.wait(4)
+local StartupReady, StartupFailure = ResolveStartupState()
+if not StartupReady then
+	Functions.Notify({ Title = "Doors startup did not complete", Body = StartupFailure, Time = 8 })
+	shared.Hastelepasta = false
+	getgenv().Abysall = nil
+	return
+end
+
+if FinishedLoadingRoom then
+	FinishedLoadingRoom:Destroy()
+end
+
+if not RemotesFolder then
+	RemotesFolder = Services.ReplicatedStorage:FindFirstChild("EntityInfo")
+		or Services.ReplicatedStorage:FindFirstChild("Bricks")
+end
+if not RemotesFolder then
+	Functions.Notify({ Title = "Doors startup failed", Body = "Required remotes folder was not found.", Time = 8 })
+	shared.Hastelepasta = false
+	getgenv().Abysall = nil
+	return
 end
 
 if not RemotesFolder then
