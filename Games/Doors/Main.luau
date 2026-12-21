@@ -2720,13 +2720,13 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 	end
 	AutoHotelBindCurrentRooms(workspace:FindFirstChild("CurrentRooms"))
 	AutoHotelWorkspaceConnection = workspace.ChildAdded:Connect(function(AutoHotelChild)
-		if AutoHotelChild.Name == "CurrentRooms" then
+		if AutoHotelChild.Name == "CurrentRooms" and AutoHotelChild == workspace:FindFirstChild("CurrentRooms") then
 			AutoHotelBindCurrentRooms(AutoHotelChild)
 		end
 	end)
 	AutoHotelWorkspaceRemovedConnection = workspace.ChildRemoved:Connect(function(AutoHotelChild)
 		if AutoHotelChild == AutoHotelBoundCurrentRooms then
-			AutoHotelBindCurrentRooms(nil)
+			AutoHotelBindCurrentRooms(workspace:FindFirstChild("CurrentRooms"))
 		end
 	end)
 
