@@ -1192,6 +1192,35 @@ Functions.BlacklistESP = function(Object)
 	table.insert(ESPBlacklist, Object)
 end
 
+local function GetMainHealthbar(MainFrame)
+	if typeof(MainFrame) ~= "Instance" then return nil end
+	local Bar = MainFrame:FindFirstChild("Healthbar")
+	return Bar and Bar:IsA("GuiObject") and Bar or nil
+end
+
+local function GetHerbEffects()
+	local UI = Globals and Globals.MainUI
+	if typeof(UI) ~= "Instance" then return nil end
+	local MainFrame = UI:FindFirstChild("MainFrame")
+	local Bar = GetMainHealthbar(MainFrame)
+	if not Bar then return nil end
+	local Effects = Bar:FindFirstChild("Effects")
+	return Effects and Effects:IsA("GuiObject") and Effects or nil
+end
+
+local function IsHerbEffectActive()
+	local Effects = GetHerbEffects()
+	local Herb = Effects and Effects:FindFirstChild("HerbGreenEffect")
+	return Herb ~= nil and Herb:IsA("GuiObject") and Herb.Visible == true
+end
+
+local function GetEffectsFromFrame(MainFrame)
+	local Bar = GetMainHealthbar(MainFrame)
+	if not Bar then return nil end
+	local Effects = Bar:FindFirstChild("Effects")
+	return Effects and Effects:IsA("GuiObject") and Effects or nil
+end
+
 local function ResolveDoorNumber(Object, CurrentFloor)
 	if typeof(Object) ~= "Instance" then return nil end
 	local Parent = Object.Parent
@@ -8108,35 +8137,6 @@ local function IsExcludedPrompt(Prompt)
 	if Grandparent and GRANDPARENT_NAMES[Grandparent.Name] then return true end
 	local FourthAncestor = GetAncestor(Prompt, 4)
 	return FourthAncestor ~= nil and FourthAncestor.Name == "CandyVault"
-end
-
-local function GetMainHealthbar(MainFrame)
-	if typeof(MainFrame) ~= "Instance" then return nil end
-	local Bar = MainFrame:FindFirstChild("Healthbar")
-	return Bar and Bar:IsA("GuiObject") and Bar or nil
-end
-
-local function GetHerbEffects()
-	local UI = Globals and Globals.MainUI
-	if typeof(UI) ~= "Instance" then return nil end
-	local MainFrame = UI:FindFirstChild("MainFrame")
-	local Bar = GetMainHealthbar(MainFrame)
-	if not Bar then return nil end
-	local Effects = Bar:FindFirstChild("Effects")
-	return Effects and Effects:IsA("GuiObject") and Effects or nil
-end
-
-local function IsHerbEffectActive()
-	local Effects = GetHerbEffects()
-	local Herb = Effects and Effects:FindFirstChild("HerbGreenEffect")
-	return Herb ~= nil and Herb:IsA("GuiObject") and Herb.Visible == true
-end
-
-local function GetEffectsFromFrame(MainFrame)
-	local Bar = GetMainHealthbar(MainFrame)
-	if not Bar then return nil end
-	local Effects = Bar:FindFirstChild("Effects")
-	return Effects and Effects:IsA("GuiObject") and Effects or nil
 end
 
 Functions.TriggerPrompt = function(Prompt)
