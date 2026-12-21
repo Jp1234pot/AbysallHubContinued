@@ -8139,43 +8139,6 @@ local function GetEffectsFromFrame(MainFrame)
 	return Effects and Effects:IsA("GuiObject") and Effects or nil
 end
 
-local PROMPT_NAMES = {
-	TrashcanPrompt = true, VendorPrompt = true, SeatPrompt = true, PortraitDupePrompt = true,
-	LaptopPrompt = true, CartPrompt = true, ManualOpenPrompt = true, EntryPrompt = true, SinkPrompt = true
-}
-local PARENT_NAMES = {
-	ArchivesStorageBox = true, Briefcase = true, SeatPart = true, MirrorTool = true, SecretLaptop = true,
-	StairwellTerminal = true, CobblerFriendly = true, StairwellFireAlarm = true, ArchivesTerminal = true,
-	StairwellScrapper = true, Keyboard = true, Faucet = true
-}
-local GRANDPARENT_NAMES = {
-	ArchivesOfficeChair = true, ArchivesLargePrinter = true, StairwellFireAlarm = true, MeldChord = true
-}
-
-local function GetAncestor(InstanceObject, Depth)
-	local Current = InstanceObject
-	for _ = 1, Depth do
-		if not Current then return nil end
-		Current = Current.Parent
-	end
-	return Current
-end
-
-local function IsValidPrompt(Prompt)
-	return typeof(Prompt) == "Instance" and Prompt:IsA("ProximityPrompt") and Prompt.Parent ~= nil
-end
-
-local function IsExcludedPrompt(Prompt)
-	if not IsValidPrompt(Prompt) then return true end
-	if PROMPT_NAMES[Prompt.Name] then return true end
-	local Parent = Prompt.Parent
-	if not Parent or PARENT_NAMES[Parent.Name] then return true end
-	local Grandparent = Parent.Parent
-	if Grandparent and GRANDPARENT_NAMES[Grandparent.Name] then return true end
-	local FourthAncestor = GetAncestor(Prompt, 4)
-	return FourthAncestor ~= nil and FourthAncestor.Name == "CandyVault"
-end
-
 Functions.TriggerPrompt = function(Prompt)
 	if IsExcludedPrompt(Prompt) then return end
 	if Character:GetAttribute("Hiding") == true then return end
