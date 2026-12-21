@@ -123,6 +123,7 @@ local HonchoAutoDepositConnection
 local HonchoESPObjects = {}
 local HonchoProcessedRooms = {}
 local HonchoDepositCache = {}
+local HonchoGeneration = 0
 local AntiClosetTrash_Connection
 local AntiRansom_Connection
 local ForgetMeNotConnection
@@ -3151,6 +3152,7 @@ Toggles.BypassDronesStampede:OnChanged(function(enabled)
 end)
 
 local function ClearHonchoESP()
+	HonchoGeneration += 1
 	if HonchoCorrectBoxConnection then
 		HonchoCorrectBoxConnection:Disconnect()
 		HonchoCorrectBoxConnection = nil
@@ -3190,11 +3192,14 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 		end)
 	end
 
-	local function ProcessHonchoRoom(Room)
-		if not tonumber(Room.Name) or not Room.Parent or HonchoProcessedRooms[Room] then return end
+local function ProcessHonchoRoom(Room)
+		local RoomNumber = tonumber(Room.Name)
+		if not RoomNumber or Room.Parent ~= CurrentRooms or HonchoProcessedRooms[Room] then return end
+		local Token = HonchoGeneration
 		HonchoProcessedRooms[Room] = true
 		task.wait(3)
-		if not Toggles.HonchoCorrectBoxESP.Value or not Room.Parent then
+		if Token ~= HonchoGeneration or not Toggles.HonchoCorrectBoxESP.Value
+			or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") or Room.Parent ~= CurrentRooms then
 			HonchoProcessedRooms[Room] = nil
 			return
 		end
@@ -3204,7 +3209,7 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 			return
 		end
 		local BoxIDs = {}
-		local RoomNumber = tonumber(Room.Name)
+		local RoomKey = tostring(RoomNumber)
 		for _, Desc in ipairs(Room:GetDescendants()) do
 			local name = Desc.Name
 			if name == "ArchivesPackageDeposit" or name:match("^ArchivesPackageDeposit") then
@@ -3212,11 +3217,14 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 				if id ~= nil then
 					local idStr = tostring(id)
 					BoxIDs[idStr] = true
-					HonchoDepositCache[idStr] = Desc
+					HonchoDepositCache[idStr] = HonchoDepositCache[idStr] or {}
+					HonchoDepositCache[idStr][RoomKey] = { Room = Room, Deposit = Desc }
 					AddHonchoESP(Desc, "Deposit (" .. idStr .. ")")
 					Desc.Destroying:Once(function()
-						if HonchoDepositCache[idStr] == Desc then
-							HonchoDepositCache[idStr] = nil
+						local Entries = HonchoDepositCache[idStr]
+						if Entries and Entries[RoomKey] and Entries[RoomKey].Deposit == Desc then
+							Entries[RoomKey] = nil
+							if not next(Entries) then HonchoDepositCache[idStr] = nil end
 						end
 					end)
 				end
@@ -3230,7 +3238,7 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 			if Child.Name == "ArchivesStorageBox" then
 				local ToolBoxID = Child:GetAttribute("Tool_BoxID")
 				if ToolBoxID ~= nil and BoxIDs[tostring(ToolBoxID)] then
-					if not Child:GetAttribute("ParentRoom") then
+					if Child:GetAttribute("ParentRoom") == nil then
 						Child:SetAttribute("ParentRoom", RoomNumber)
 					end
 					Child.Name = "ArchivesStorageBoxCorrect"
@@ -3275,17 +3283,24 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 			if not (Box and Box.Parent) then continue end
 			local BoxID = Box:GetAttribute("Tool_BoxID") or Box:GetAttribute("BoxID")
 			if BoxID == nil then continue end
-			local Deposit = HonchoDepositCache[tostring(BoxID)]
-			if not Deposit or not Deposit.Parent then continue end
+			local Entries = HonchoDepositCache[tostring(BoxID)]
+			local ParentRoom = Box:GetAttribute("ParentRoom")
+			local Entry = Entries and Entries[tostring(ParentRoom)]
+			local DepositRoom = Entry and Entry.Room
+			local Deposit = Entry and Entry.Deposit
+			if not DepositRoom or not Deposit or DepositRoom.Parent ~= CurrentRooms
+				or not Deposit:IsDescendantOf(DepositRoom) then continue end
 			if Box.Parent == Drops and not Box:GetAttribute("HonchoCorrectESP") then
 				Box:SetAttribute("HonchoCorrectESP", true)
 				AddHonchoESP(Box, "Correct Box (" .. tostring(BoxID) .. ")")
 			end
-			if Box.Parent == Character then
+			if Box.Parent == Character and LocalPlayer.Character == Character then
 				local DepositPart = Deposit:IsA("BasePart") and Deposit or Deposit:FindFirstChildWhichIsA("BasePart", true)
-				if DepositPart and (HumanoidRootPart.Position - DepositPart.Position).Magnitude <= 10 then
+				if DepositPart and DepositPart:IsDescendantOf(Deposit)
+					and (HumanoidRootPart.Position - DepositPart.Position).Magnitude <= 10 then
 					local Prompt = Deposit:FindFirstChildWhichIsA("ProximityPrompt", true)
-					if Prompt then
+					if Prompt and Prompt.Enabled and Prompt:IsDescendantOf(Deposit)
+						and DepositRoom.Parent == CurrentRooms and Deposit:IsDescendantOf(DepositRoom) then
 						fireproximityprompt(Prompt)
 					end
 				end
