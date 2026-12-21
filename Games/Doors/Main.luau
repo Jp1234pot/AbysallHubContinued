@@ -120,6 +120,8 @@ local TimeShowerConnection
 local BypassDronesStampedeConnection
 local HonchoCorrectBoxConnection
 local HonchoAutoDepositConnection
+local HonchoWorkspaceAddedConnection
+local HonchoWorkspaceRemovedConnection
 local HonchoESPObjects = {}
 local HonchoProcessedRooms = {}
 local HonchoDepositCache = {}
@@ -3200,6 +3202,14 @@ local function ClearHonchoESP()
 		HonchoAutoDepositConnection:Disconnect()
 		HonchoAutoDepositConnection = nil
 	end
+	if HonchoWorkspaceAddedConnection then
+		HonchoWorkspaceAddedConnection:Disconnect()
+		HonchoWorkspaceAddedConnection = nil
+	end
+	if HonchoWorkspaceRemovedConnection then
+		HonchoWorkspaceRemovedConnection:Disconnect()
+		HonchoWorkspaceRemovedConnection = nil
+	end
 	for _, Object in pairs(HonchoESPObjects) do
 		if Object and Object.Parent then
 			Functions.RemoveESP(Object)
@@ -3214,8 +3224,7 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 	ClearHonchoESP()
 	if not Value then return end
 	-- DontGroup
-	local CurrentRooms = workspace:FindFirstChild("CurrentRooms")
-	if not CurrentRooms then return end
+	local CurrentRooms
 
 	local function GetESPColor()
 		return (Options.ObjectiveESPColor and Options.ObjectiveESPColor.Value) or Color3.fromRGB(0, 255, 0)
@@ -3231,15 +3240,14 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 		end)
 	end
 
-	local function ProcessHonchoRoom(Room)
+	local function ProcessHonchoRoom(Room, RoomSet, Token)
 		local RoomNumber = tonumber(Room.Name)
-		if not RoomNumber or Room.Parent ~= CurrentRooms then return end
-		local Token = HonchoGeneration
+		if not RoomNumber or Room.Parent ~= RoomSet or RoomSet ~= CurrentRooms then return end
 		if HonchoProcessedRooms[Room] == Token then return end
 		HonchoProcessedRooms[Room] = Token
 		task.wait(3)
 		if Token ~= HonchoGeneration or not Toggles.HonchoCorrectBoxESP.Value
-			or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") or Room.Parent ~= CurrentRooms then
+			or RoomSet ~= CurrentRooms or RoomSet ~= workspace:FindFirstChild("CurrentRooms") or Room.Parent ~= RoomSet then
 			if HonchoProcessedRooms[Room] == Token then HonchoProcessedRooms[Room] = nil end
 			return
 		end
@@ -3288,18 +3296,48 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 		end
 	end
 
-	for _, Room in ipairs(CurrentRooms:GetChildren()) do
-		task.spawn(ProcessHonchoRoom, Room)
+	local function BindHonchoRooms(RoomSet)
+		if RoomSet == CurrentRooms and RoomSet == workspace:FindFirstChild("CurrentRooms") then return end
+		HonchoGeneration += 1
+		local Token = HonchoGeneration
+		if HonchoCorrectBoxConnection then
+			HonchoCorrectBoxConnection:Disconnect()
+			HonchoCorrectBoxConnection = nil
+		end
+		for _, Object in pairs(HonchoESPObjects) do
+			if Object and Object.Parent then Functions.RemoveESP(Object) end
+		end
+		table.clear(HonchoESPObjects)
+		table.clear(HonchoProcessedRooms)
+		table.clear(HonchoDepositCache)
+		CurrentRooms = RoomSet
+		if not RoomSet or RoomSet ~= workspace:FindFirstChild("CurrentRooms") then return end
+		for _, Room in ipairs(RoomSet:GetChildren()) do
+			task.spawn(ProcessHonchoRoom, Room, RoomSet, Token)
+		end
+		HonchoCorrectBoxConnection = RoomSet.ChildAdded:Connect(function(Room)
+			if CurrentRooms == RoomSet and RoomSet == workspace:FindFirstChild("CurrentRooms") then
+				task.spawn(ProcessHonchoRoom, Room, RoomSet, Token)
+			end
+		end)
 	end
 
-	HonchoCorrectBoxConnection = CurrentRooms.ChildAdded:Connect(function(Room)
-		if CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
-		task.spawn(ProcessHonchoRoom, Room)
+	HonchoWorkspaceAddedConnection = workspace.ChildAdded:Connect(function(Object)
+		if Object.Name == "CurrentRooms" and Object == workspace:FindFirstChild("CurrentRooms") then
+			BindHonchoRooms(Object)
+		end
 	end)
+	HonchoWorkspaceRemovedConnection = workspace.ChildRemoved:Connect(function(Object)
+		if Object == CurrentRooms then
+			BindHonchoRooms(workspace:FindFirstChild("CurrentRooms"))
+		end
+	end)
+	BindHonchoRooms(workspace:FindFirstChild("CurrentRooms"))
 
 	local lastCheck = 0
 	HonchoAutoDepositConnection = game:GetService("RunService").Heartbeat:Connect(function()
-		if not Toggles.HonchoCorrectBoxESP.Value or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
+		if not Toggles.HonchoCorrectBoxESP.Value or not CurrentRooms
+			or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
 		local now = os.clock()
 		if now - lastCheck < 0.1 then return end
 		lastCheck = now
