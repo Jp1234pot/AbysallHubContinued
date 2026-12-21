@@ -4414,13 +4414,17 @@ Toggles.OrbitDroppedItems:OnChanged(function(OrbitDroppedItemsEnabled)
 		local OrbitDroppedItemsDistanceValue = Options.OrbitDroppedItemsDistance.Value
 		local OrbitDroppedItemsSpeedValue = Options.OrbitDroppedItemsSpeed.Value
 		local OrbitDroppedItemsCurrentTime = tick()
-		local OrbitDroppedItemsList = {}
-		for _, OrbitDroppedItemsObject in ipairs(OrbitDroppedItemsDropsFolder:GetChildren()) do
+		local OrbitDroppedItemsList = OrbitDroppedItemsDropsFolder:GetChildren()
+		local OrbitDroppedItemsCount = 0
+		for _, OrbitDroppedItemsObject in ipairs(OrbitDroppedItemsList) do
 			if OrbitDroppedItemsObject:IsA("Model") or OrbitDroppedItemsObject:IsA("BasePart") then
-				OrbitDroppedItemsList[#OrbitDroppedItemsList + 1] = OrbitDroppedItemsObject
+				OrbitDroppedItemsCount += 1
+				OrbitDroppedItemsList[OrbitDroppedItemsCount] = OrbitDroppedItemsObject
 			end
 		end
-		local OrbitDroppedItemsCount = #OrbitDroppedItemsList
+		for OrbitDroppedItemsIndex = #OrbitDroppedItemsList, OrbitDroppedItemsCount + 1, -1 do
+			OrbitDroppedItemsList[OrbitDroppedItemsIndex] = nil
+		end
 		if OrbitDroppedItemsCount == 0 then return end
 		if OrbitDroppedItemsCurrentTime - OrbitDroppedItemsLastTeleport >= 10 then
 			OrbitDroppedItemsLastTeleport = OrbitDroppedItemsCurrentTime
