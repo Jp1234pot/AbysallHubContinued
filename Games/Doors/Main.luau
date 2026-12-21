@@ -2427,10 +2427,10 @@ local function AutoHotelHandleKey(AutoHotelRoomNum)
 		if AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum)) ~= AutoHotelRoom
 			or AutoHotelRoom.Parent ~= AutoHotelCurrentRooms
 			or AutoHotelRoom:FindFirstChild("Door") ~= AutoHotelDoor
-			or not AutoHotelLock:IsDescendantOf(AutoHotelDoor)
 			or not AutoHotelKeyObtain:IsDescendantOf(AutoHotelRoom) then
 			return false
 		end
+		if not AutoHotelLock:IsDescendantOf(AutoHotelDoor) then return true end
 
 		local AutoHotelBackpack = LocalPlayer:FindFirstChildOfClass("Backpack")
 		local AutoHotelCharacter = LocalPlayer.Character
