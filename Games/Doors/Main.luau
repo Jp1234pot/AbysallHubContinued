@@ -8253,6 +8253,15 @@ local function GetPromptParentName(Prompt)
 	return Parent and Parent.Name or nil
 end
 
+local function GetPromptAncestorName(Prompt, Depth)
+	local Ancestor = Prompt
+	for _ = 1, Depth do
+		if not Ancestor then return nil end
+		Ancestor = Ancestor.Parent
+	end
+	return Ancestor and Ancestor.Name or nil
+end
+
 local function IsExcludedPrompt(Prompt)
 	if not IsValidPrompt(Prompt) then return true end
 	if PROMPT_NAMES[Prompt.Name] then return true end
@@ -8291,8 +8300,8 @@ Functions.TriggerPrompt = function(Prompt)
 
 	local LockPromptNames = { UnlockPrompt=true, SkullPrompt=true, LockPrompt=true, ThingToEnable=true, FusesPrompt=true }
 	local IsLockPrompt = LockPromptNames[Prompt.Name]
-		or (Prompt.Parent and Prompt.Parent:GetAttribute("Locked") == true)
-		or (Prompt.Parent and Prompt.Parent.Parent and Prompt.Parent.Parent.Name == "Locker_Small_Locked" and Prompt.Name == "ActivateEventPrompt")
+		or (GetPromptParent(Prompt) and GetPromptParent(Prompt):GetAttribute("Locked") == true)
+		or (GetPromptAncestorName(Prompt, 2) == "Locker_Small_Locked" and Prompt.Name == "ActivateEventPrompt")
 
 	if IsLockPrompt then
 		if Options.AutoInteractIgnoreList.Value["Locks"] then return end
@@ -8320,12 +8329,14 @@ Functions.TriggerPrompt = function(Prompt)
 	if GetPromptParentName(Prompt) == "TrackLever" then return end
 	if Prompt.Name == "ActivateEventPrompt" and (Prompt.ActionText == "Close"
 		or GetPromptParentName(Prompt) == "ElevatorBreaker"
-		or (Prompt.Parent.Parent and Prompt.Parent.Parent.Name == "IndustrialGate"))
+		or GetPromptAncestorName(Prompt, 2) == "IndustrialGate")
 	then return end
 	if Prompt.Name == "ActivateEventPrompt" and (GetPromptParentName(Prompt) == "Padlock" or GetPromptParentName(Prompt) == "MinesAnchor") then return end
 	if GetPromptParentName(Prompt) == "LeverForGate" and Prompt:GetAttribute("Interactions") then return end
-	if Prompt.Parent.Parent and (Prompt.Parent.Parent.Name == "DoorFake" or Prompt.Parent.Parent.Name == "FakeDoor") then return end
-	if Prompt.Parent:GetAttribute("JeffShop") and Options.AutoInteractIgnoreList.Value["Jeff Items"] then return end
+	if GetPromptAncestorName(Prompt, 2) == "DoorFake" or GetPromptAncestorName(Prompt, 2) == "FakeDoor" then return end
+	local PromptParent = GetPromptParent(Prompt)
+	if not PromptParent then return end
+	if PromptParent:GetAttribute("JeffShop") and Options.AutoInteractIgnoreList.Value["Jeff Items"] then return end
 	if Prompt:GetAttribute("AutoInteractIgnore") then return end
 	if Prompt.Name == "PushPrompt" and Options.AutoInteractIgnoreList.Value["Minecarts"] then return end
 	if (GetPromptParentName(Prompt) == "GoldPile" or GetPromptParentName(Prompt) == "StardustPickup") and Options.AutoInteractIgnoreList.Value["Currency"] then return end
