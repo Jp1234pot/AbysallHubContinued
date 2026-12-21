@@ -8496,11 +8496,14 @@ end)
 
 Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTriggered:Connect(function(Object)
 	if not IsValidPrompt(Object) or not Object:GetAttribute("FakePrompt") then return end
+	local HandlerCharacter = Character
+	local RealPrompt = FakePrompts[Object]
+	if not HandlerCharacter or HandlerCharacter ~= LocalPlayer.Character or not IsValidPrompt(RealPrompt) then return end
 
 	local ToolNames = { "Lockpick","Shears","SkeletonKey","Key","GeneratorFuse","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
 	local AnimateToolNames = { "Lockpick","Shears","SkeletonKey","Key","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
 	local Tool
-	for _, N in ToolNames do Tool = Character:FindFirstChild(N) if Tool then break end end
+	for _, N in ToolNames do Tool = HandlerCharacter:FindFirstChild(N) if Tool then break end end
 
 	local Prompt = Object
 	local LockPromptNames = { UnlockPrompt=true, SkullPrompt=true, LockPrompt=true, ThingToEnable=true, FusesPrompt=true }
@@ -8522,8 +8525,8 @@ Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTrigger
 	if GetPromptParentName(Prompt) == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
 	if Functions.HasItem("Shears", true) and IsLockPrompt and GetPromptParentName(Prompt) ~= "CuttableVines" and GetPromptParentName(Prompt) ~= "Chest_Vine" and GetPromptParentName(Prompt) ~= "Cellar" then return end
 
-	if not IsValidPrompt(Prompt) then return end
-	if Tool and table.find(AnimateToolNames, Tool.Name) and Globals.UseAnimation and Globals.UseAnimationBreak then
+	if not IsValidPrompt(Prompt) or FakePrompts[Object] ~= RealPrompt or HandlerCharacter ~= LocalPlayer.Character then return end
+	if Tool and Tool.Parent == HandlerCharacter and table.find(AnimateToolNames, Tool.Name) and Globals.UseAnimation and Globals.UseAnimationBreak then
 		Globals.UseAnimation:Stop()
 		Globals.UseAnimationBreak:Stop()
 		Globals.UseAnimationBreak:Play()
@@ -8534,27 +8537,31 @@ Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTrigger
 		end
 	end
 
-	local AnyTool = Character:FindFirstChildOfClass("Tool")
+	local AnyTool = HandlerCharacter:FindFirstChildOfClass("Tool")
 	local ToolData = AnyTool and ItemNames[AnyTool.Name]
-	if AnyTool and ToolData and Toggles.InfiniteItemsToggle.Value and Options.InfiniteItemsList.Value[ToolData] then
-		Drops.ChildAdded:Once(function(NewTool)
-			if not NewTool or not NewTool.Parent then return end
+	if AnyTool and AnyTool.Parent == HandlerCharacter and ToolData and Toggles.InfiniteItemsToggle.Value and Options.InfiniteItemsList.Value[ToolData] then
+		local HandlerDrops = Drops
+		local DropRemote = RemotesFolder and RemotesFolder:FindFirstChild("DropItem")
+		if not HandlerDrops or not DropRemote or not DropRemote:IsA("RemoteEvent") then return end
+		HandlerDrops.ChildAdded:Once(function(NewTool)
+			if not NewTool or not NewTool.Parent or HandlerCharacter ~= LocalPlayer.Character or HandlerDrops ~= Drops then return end
 			local DroppedPrompt = NewTool:FindFirstChild("ModulePrompt")
-			local RealPrompt = FakePrompts[Object]
 			if IsValidPrompt(DroppedPrompt) then Functions.FirePrompt(DroppedPrompt) end
-			if IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
+			if FakePrompts[Object] == RealPrompt and IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
 		end)
-		Character.ChildAdded:Once(function(NewTool)
+		HandlerCharacter.ChildAdded:Once(function(NewTool)
+			if HandlerCharacter ~= LocalPlayer.Character or NewTool.Parent ~= HandlerCharacter then return end
 			if NewTool.Name == "Shears" then
 				local Handle = NewTool:FindFirstChild("Handle")
 				local Sound = Handle and Handle:FindFirstChild("sound_promptend")
 				if Sound and Sound:IsA("Sound") then Sound:Play() end
 			end
 		end)
-		if AnyTool.Parent == Character then RemotesFolder.DropItem:FireServer(AnyTool) end
+		if AnyTool.Parent == HandlerCharacter and HandlerCharacter == LocalPlayer.Character and FakePrompts[Object] == RealPrompt then
+			DropRemote:FireServer(AnyTool)
+		end
 	else
-		local RealPrompt = FakePrompts[Object]
-		if IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
+		if FakePrompts[Object] == RealPrompt and IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
 	end
 end)
 
