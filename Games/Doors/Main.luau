@@ -797,6 +797,11 @@ local function ResolveStartupState()
 		local CandidateFloor = CandidateGameData and CandidateGameData:FindFirstChild("Floor")
 		local CandidateLatestRoom = CandidateGameData and CandidateGameData:FindFirstChild("LatestRoom")
 		local CandidateCurrentRooms = Workspace:FindFirstChild("CurrentRooms")
+		local CandidateRemotesFolder = ReplicatedStorage:FindFirstChild("RemotesFolder")
+			or ReplicatedStorage:FindFirstChild("EntityInfo")
+			or ReplicatedStorage:FindFirstChild("Bricks")
+		local CandidateScreechRemote = CandidateRemotesFolder and CandidateRemotesFolder:FindFirstChild("Screech")
+		local CandidateShadeRemote = CandidateRemotesFolder and CandidateRemotesFolder:FindFirstChild("ShadeResult")
 		local CandidateCharacter = LocalPlayer.Character
 		local CandidateHumanoid = CandidateCharacter and CandidateCharacter:FindFirstChildOfClass("Humanoid")
 		local CandidateRootPart = CandidateCharacter and CandidateCharacter:FindFirstChild("HumanoidRootPart")
@@ -808,6 +813,9 @@ local function ResolveStartupState()
 			and CandidateLatestRoom ~= nil
 			and CandidateCurrentRooms ~= nil
 			and CandidateCurrentRooms:FindFirstChildOfClass("Model") ~= nil
+			and CandidateRemotesFolder ~= nil
+			and CandidateScreechRemote ~= nil
+			and CandidateShadeRemote ~= nil
 			and CandidateCharacter ~= nil
 			and CandidateCharacter == LocalPlayer.Character
 			and CandidateHumanoid ~= nil
@@ -818,6 +826,7 @@ local function ResolveStartupState()
 			Floor = CandidateFloor.Value
 			LatestRoom = CandidateLatestRoom
 			CurrentRooms = CandidateCurrentRooms
+			RemotesFolder = CandidateRemotesFolder
 			FinishedLoadingRoom = GameData:FindFirstChild("FinishedLoadingRoom")
 			Drops = Workspace:FindFirstChild("Drops")
 			return true
@@ -828,6 +837,7 @@ local function ResolveStartupState()
 			CandidateFloor and "" or "GameData.Floor",
 			CandidateLatestRoom and "" or "GameData.LatestRoom",
 			CandidateCurrentRooms and CandidateCurrentRooms:FindFirstChildOfClass("Model") and "" or "Workspace.CurrentRooms model",
+			CandidateRemotesFolder and CandidateScreechRemote and CandidateShadeRemote and "" or "required remotes",
 			CandidateCharacter and CandidateHumanoid and CandidateRootPart and "" or "complete character"
 		}, ", ")
 		if MissingState ~= LastMissingState then
@@ -851,24 +861,7 @@ if FinishedLoadingRoom then
 	FinishedLoadingRoom:Destroy()
 end
 
-if not RemotesFolder then
-	RemotesFolder = Services.ReplicatedStorage:FindFirstChild("EntityInfo")
-		or Services.ReplicatedStorage:FindFirstChild("Bricks")
-end
-if not RemotesFolder then
-	Functions.Notify({ Title = "Doors startup failed", Body = "Required remotes folder was not found.", Time = 8 })
-	shared.Hastelepasta = false
-	getgenv().Abysall = nil
-	return
-end
 
-if not RemotesFolder then
-	if Services.ReplicatedStorage:FindFirstChild("EntityInfo") then
-		RemotesFolder = Services.ReplicatedStorage:FindFirstChild("EntityInfo")
-	elseif Services.ReplicatedStorage:FindFirstChild("Bricks") then
-		RemotesFolder = Services.ReplicatedStorage:FindFirstChild("Bricks")
-	end
-end
 
 if Floor == "Hotel" and RemotesFolder.Name == "Bricks" then
 	Floor = "OldHotel"
