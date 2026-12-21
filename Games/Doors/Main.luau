@@ -5926,6 +5926,7 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 	end
 	-- DontGroup
 	local CurrentRoom = CurrentRooms[tostring(LatestRoom.Value)]
+	if not CurrentRoom then return end
 	if CurrentRoom:FindFirstChild("Door") then
 		CurrentRoom.Door.Door.CanCollide = false
 	end
@@ -5938,6 +5939,7 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 	if not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then return end
 	Path:ComputeAsync(WalkCollisionPart.Position, TargetPosition)
 	if not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then return end
+	if not TargetPart:IsDescendantOf(Services.Workspace) then return end
 	local Waypoints = Path:GetWaypoints()
 
 	if #Waypoints == 0 then
