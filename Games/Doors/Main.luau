@@ -1209,8 +1209,8 @@ local function FormatDoorEspLabel(Object, CurrentFloor)
 	return "Door " .. tostring(Number)
 end
 
-local function ApplyDoorEsp(Object, CurrentFloor, Color, AddFunction, RemoveFunction)
-	local Label = FormatDoorEspLabel(Object, CurrentFloor)
+local function ApplyDoorEsp(Object, NumberObject, CurrentFloor, Color, AddFunction, RemoveFunction)
+	local Label = FormatDoorEspLabel(NumberObject or Object, CurrentFloor)
 	if not Label then
 		if RemoveFunction then RemoveFunction(Object) end
 		return
@@ -1223,7 +1223,7 @@ end
 local function SyncDoorEspList(List, Enabled, CurrentFloor, Color, AddFunction, RemoveFunction)
 	for _, Object in ipairs(List) do
 		if Enabled then
-			ApplyDoorEsp(Object, CurrentFloor, Color, AddFunction, RemoveFunction)
+			ApplyDoorEsp(Object, Object, CurrentFloor, Color, AddFunction, RemoveFunction)
 		elseif RemoveFunction then
 			RemoveFunction(Object)
 		end
@@ -7236,7 +7236,7 @@ Functions.HandleObject = function(Object)
 				W.Part0 = HP W.Part1 = DoorPart W.Enabled = true
 			end
 			table.insert(Objects.Doors, HighlightModel)
-			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
+			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		else
 			local Root = Object:WaitForChild("Door", 9e9)
 			local HP = Instance.new("Part", Object)
@@ -7251,7 +7251,7 @@ Functions.HandleObject = function(Object)
 			W.Part0 = HP W.Part1 = Root W.Enabled = true
 			Instance.new("Humanoid", Object).Name = "HighlightHumanoid"
 			table.insert(Objects.Doors, HP)
-			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HP, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
+			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HP, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		end
 
 		local LastDoorFire = tick()
@@ -8071,6 +8071,109 @@ local function IsHidingSpotPrompt(Prompt)
 	if not Prompt or not Prompt.Parent then return false end
 	if Prompt.Name ~= "HidePrompt" and Prompt.Name ~= "HidingPrompt" then return false end
 	return HasHidePrompt(GetHidingSpotModel(Prompt))
+end
+
+local PROMPT_NAMES = {
+	TrashcanPrompt = true, VendorPrompt = true, SeatPrompt = true, PortraitDupePrompt = true,
+	LaptopPrompt = true, CartPrompt = true, ManualOpenPrompt = true, EntryPrompt = true, SinkPrompt = true
+}
+local PARENT_NAMES = {
+	ArchivesStorageBox = true, Briefcase = true, SeatPart = true, MirrorTool = true, SecretLaptop = true,
+	StairwellTerminal = true, CobblerFriendly = true, StairwellFireAlarm = true, ArchivesTerminal = true,
+	StairwellScrapper = true, Keyboard = true, Faucet = true
+}
+local GRANDPARENT_NAMES = {
+	ArchivesOfficeChair = true, ArchivesLargePrinter = true, StairwellFireAlarm = true, MeldChord = true
+}
+
+local function GetAncestor(InstanceObject, Depth)
+	local Current = InstanceObject
+	for _ = 1, Depth do
+		if not Current then return nil end
+		Current = Current.Parent
+	end
+	return Current
+end
+
+local function IsValidPrompt(Prompt)
+	return typeof(Prompt) == "Instance" and Prompt:IsA("ProximityPrompt") and Prompt.Parent ~= nil
+end
+
+local function IsExcludedPrompt(Prompt)
+	if not IsValidPrompt(Prompt) then return true end
+	if PROMPT_NAMES[Prompt.Name] then return true end
+	local Parent = Prompt.Parent
+	if not Parent or PARENT_NAMES[Parent.Name] then return true end
+	local Grandparent = Parent.Parent
+	if Grandparent and GRANDPARENT_NAMES[Grandparent.Name] then return true end
+	local FourthAncestor = GetAncestor(Prompt, 4)
+	return FourthAncestor ~= nil and FourthAncestor.Name == "CandyVault"
+end
+
+local function GetMainHealthbar(MainFrame)
+	if typeof(MainFrame) ~= "Instance" then return nil end
+	local Bar = MainFrame:FindFirstChild("Healthbar")
+	return Bar and Bar:IsA("GuiObject") and Bar or nil
+end
+
+local function GetHerbEffects()
+	local UI = Globals and Globals.MainUI
+	if typeof(UI) ~= "Instance" then return nil end
+	local MainFrame = UI:FindFirstChild("MainFrame")
+	local Bar = GetMainHealthbar(MainFrame)
+	if not Bar then return nil end
+	local Effects = Bar:FindFirstChild("Effects")
+	return Effects and Effects:IsA("GuiObject") and Effects or nil
+end
+
+local function IsHerbEffectActive()
+	local Effects = GetHerbEffects()
+	local Herb = Effects and Effects:FindFirstChild("HerbGreenEffect")
+	return Herb ~= nil and Herb:IsA("GuiObject") and Herb.Visible == true
+end
+
+local function GetEffectsFromFrame(MainFrame)
+	local Bar = GetMainHealthbar(MainFrame)
+	if not Bar then return nil end
+	local Effects = Bar:FindFirstChild("Effects")
+	return Effects and Effects:IsA("GuiObject") and Effects or nil
+end
+
+local PROMPT_NAMES = {
+	TrashcanPrompt = true, VendorPrompt = true, SeatPrompt = true, PortraitDupePrompt = true,
+	LaptopPrompt = true, CartPrompt = true, ManualOpenPrompt = true, EntryPrompt = true, SinkPrompt = true
+}
+local PARENT_NAMES = {
+	ArchivesStorageBox = true, Briefcase = true, SeatPart = true, MirrorTool = true, SecretLaptop = true,
+	StairwellTerminal = true, CobblerFriendly = true, StairwellFireAlarm = true, ArchivesTerminal = true,
+	StairwellScrapper = true, Keyboard = true, Faucet = true
+}
+local GRANDPARENT_NAMES = {
+	ArchivesOfficeChair = true, ArchivesLargePrinter = true, StairwellFireAlarm = true, MeldChord = true
+}
+
+local function GetAncestor(InstanceObject, Depth)
+	local Current = InstanceObject
+	for _ = 1, Depth do
+		if not Current then return nil end
+		Current = Current.Parent
+	end
+	return Current
+end
+
+local function IsValidPrompt(Prompt)
+	return typeof(Prompt) == "Instance" and Prompt:IsA("ProximityPrompt") and Prompt.Parent ~= nil
+end
+
+local function IsExcludedPrompt(Prompt)
+	if not IsValidPrompt(Prompt) then return true end
+	if PROMPT_NAMES[Prompt.Name] then return true end
+	local Parent = Prompt.Parent
+	if not Parent or PARENT_NAMES[Parent.Name] then return true end
+	local Grandparent = Parent.Parent
+	if Grandparent and GRANDPARENT_NAMES[Grandparent.Name] then return true end
+	local FourthAncestor = GetAncestor(Prompt, 4)
+	return FourthAncestor ~= nil and FourthAncestor.Name == "CandyVault"
 end
 
 Functions.TriggerPrompt = function(Prompt)
