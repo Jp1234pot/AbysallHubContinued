@@ -140,6 +140,7 @@ local OrbitDroppedItemsAngle = 0
 local OrbitDroppedItemsLastTeleport = 0
 local OrbitDroppedItemsPauseUntil = 0
 local droppedItemsIntervalGeneration = { Normal = 0, Halloween = 0 }
+local LibraryUnloading = false
 local Connections = {}
 
 
@@ -8252,16 +8253,19 @@ if LocalPlayer.Character then
 	task.spawn(function() Functions.HandleCharacter(LocalPlayer.Character) end)
 end
 
-LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
+Connections.CharacterAdded = LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
+	if LibraryUnloading then return end
 	if Connections.MainHandler then
 		Connections.MainHandler:Disconnect()
 		Connections.MainHandler = nil
 	end
 	task.wait(0.5)
+	if LibraryUnloading then return end
 	Functions.HandleCharacter(NewCharacter)
 end)
 
 Library:OnUnload(function()
+	LibraryUnloading = true
 	KnobFarmGeneration += 1
 	droppedItemsIntervalGeneration.Normal += 1
 	droppedItemsIntervalGeneration.Halloween += 1
