@@ -2474,25 +2474,30 @@ local function AutoHotelProcessRoom(AutoHotelRoomNum)
 end
 
 local function AutoHotelRunLibrary()
+	local AutoHotelGenerationToken = AutoHotelGeneration
 	local AutoHotelCurrentRooms = workspace:WaitForChild("CurrentRooms")
 	local AutoHotelRoom50 = AutoHotelCurrentRooms:WaitForChild("50")
 	local AutoHotelLiveHintBooks = {}
 	local AutoHotelHintPaperObtained = false
 
 	local function AutoHotelIsInRoom50(AutoHotelObj)
-		return AutoHotelObj and AutoHotelObj:IsDescendantOf(AutoHotelRoom50)
+		return AutoHotelGenerationToken == AutoHotelGeneration
+			and AutoHotelCurrentRooms == workspace:FindFirstChild("CurrentRooms")
+			and AutoHotelRoom50.Parent == AutoHotelCurrentRooms
+			and AutoHotelObj and AutoHotelObj:IsDescendantOf(AutoHotelRoom50)
 	end
 
 	local function AutoHotelIsActuallyInRoom50()
 		return tonumber(LocalPlayer:GetAttribute("CurrentRoom")) == 50
 	end
 
-	while Toggles.AutoHotel.Value and not AutoHotelIsActuallyInRoom50() do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and not AutoHotelIsActuallyInRoom50() do
 		task.wait(0.1)
 	end
-	if not Toggles.AutoHotel.Value then return end
+	if not Toggles.AutoHotel.Value or AutoHotelGenerationToken ~= AutoHotelGeneration then return end
 
 	AutoHotelWaitForEntities(5)
+	if not Toggles.AutoHotel.Value or AutoHotelGenerationToken ~= AutoHotelGeneration or not AutoHotelIsInRoom50(AutoHotelRoom50) then return end
 
 	local function AutoHotelHasHintPaper()
 		local AutoHotelChar = LocalPlayer.Character
@@ -2526,13 +2531,13 @@ local function AutoHotelRunLibrary()
 		end
 	end)
 
-	while Toggles.AutoHotel.Value and AutoHotelIsActuallyInRoom50() and #AutoHotelLiveHintBooks < 3 do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and #AutoHotelLiveHintBooks < 3 do
 		AutoHotelCollectBooks()
 		if #AutoHotelLiveHintBooks >= 3 then break end
 		task.wait(0.1)
 	end
 
-	while Toggles.AutoHotel.Value and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and not AutoHotelHintPaperObtained do
 		if AutoHotelHasHintPaper() then
 			AutoHotelHintPaperObtained = true
 			break
@@ -2545,7 +2550,7 @@ local function AutoHotelRunLibrary()
 				continue
 			end
 
-			while Toggles.AutoHotel.Value and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelBook.Parent and AutoHotelIsInRoom50(AutoHotelBook) do
+			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelBook) do
 				if AutoHotelHasHintPaper() then
 					AutoHotelHintPaperObtained = true
 					break
@@ -2580,7 +2585,7 @@ local function AutoHotelRunLibrary()
 
 		local AutoHotelPaper = AutoHotelRoom50:FindFirstChild("LibraryHintPaper", true)
 		if AutoHotelPaper and AutoHotelIsInRoom50(AutoHotelPaper) then
-			while Toggles.AutoHotel.Value and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelPaper.Parent do
+			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelPaper) do
 				if AutoHotelHasHintPaper() then
 					AutoHotelHintPaperObtained = true
 					break
@@ -3254,12 +3259,13 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 	end
 
 	HonchoCorrectBoxConnection = CurrentRooms.ChildAdded:Connect(function(Room)
+		if CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
 		task.spawn(ProcessHonchoRoom, Room)
 	end)
 
 	local lastCheck = 0
 	HonchoAutoDepositConnection = game:GetService("RunService").Heartbeat:Connect(function()
-		if not Toggles.HonchoCorrectBoxESP.Value then return end
+		if not Toggles.HonchoCorrectBoxESP.Value or CurrentRooms ~= workspace:FindFirstChild("CurrentRooms") then return end
 		local now = os.clock()
 		if now - lastCheck < 0.1 then return end
 		lastCheck = now
@@ -4072,10 +4078,11 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 
 	task.spawn(function()
 		-- DontGroup
-		local CurrentRooms = workspace.CurrentRooms
+		local CurrentRooms = workspace:FindFirstChild("CurrentRooms")
 		local LocalPlayer = Services.Players.LocalPlayer
 
-		while Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken do
+		while CurrentRooms and Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken
+			and CurrentRooms == workspace:FindFirstChild("CurrentRooms") do
 			local StairwellModels = {}
 
 			for _, Room in ipairs(CurrentRooms:GetChildren()) do
@@ -4095,6 +4102,8 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 							if #Prompts > 0 then
 								StairwellModels[#StairwellModels + 1] = {
 									Model = Model,
+									Room = Room,
+									Logic = StairwellLandingLogic,
 									Prompts = Prompts,
 								}
 							end
@@ -4117,9 +4126,13 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 				end
 
 				local Model = Data.Model
+				local Room = Data.Room
+				local Logic = Data.Logic
 
-				while Model.Parent
-					and Model:IsDescendantOf(workspace)
+				while Model:IsDescendantOf(Logic)
+					and Logic.Parent == Room
+					and Room.Parent == CurrentRooms
+					and CurrentRooms == workspace:FindFirstChild("CurrentRooms")
 					and Toggles.StairwellLandingSpam.Value
 					and CurrentToken == StairwellLandingToken do
 
@@ -4132,9 +4145,9 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 						for Index = 1, #Data.Prompts do
 							local Prompt = Data.Prompts[Index]
 
-							if Prompt.Parent and Prompt.Enabled and fireproximityprompt then
-								fireproximityprompt(Prompt)
-							end
+							if Prompt:IsDescendantOf(Model) and Prompt.Enabled and fireproximityprompt then
+									fireproximityprompt(Prompt)
+								end
 						end
 
 						if keypress and keyrelease then
