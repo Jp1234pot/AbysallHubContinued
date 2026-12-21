@@ -8163,12 +8163,10 @@ if not Functions.FirePrompt then
 			if FiredConn then FiredConn:Disconnect() end
 			if Mutated and typeof(Prompt) == "Instance" then
 				pcall(function()
-					if Prompt.Parent then
-						Prompt.MaxActivationDistance = OldDist
-						Prompt.Enabled = OldEnable
-						Prompt.HoldDuration = OldHold
-						Prompt.RequiresLineOfSight = OldLOS
-					end
+					Prompt.MaxActivationDistance = OldDist
+					Prompt.Enabled = OldEnable
+					Prompt.HoldDuration = OldHold
+					Prompt.RequiresLineOfSight = OldLOS
 				end)
 				if OldParent and OldParent.Parent then
 					pcall(function() if Prompt.Parent then Prompt.Parent = OldParent end end)
