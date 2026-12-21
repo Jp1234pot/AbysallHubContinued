@@ -5853,9 +5853,11 @@ Functions.RoomsAutoWalk = {}
 Functions.RoomsAutoWalk.GetNearestHidingSpot = function()
 	local Nearest = { Distance = math.huge, Object = nil }
 	for _, Object in Objects.HidingSpots do
-		if Object.PrimaryPart and Object:FindFirstChild("HidePrompt") then
-			local Distance = LocalPlayer:DistanceFromCharacter(Object.PrimaryPart.Position)
-			if Distance < Nearest.Distance and Object.PrimaryPart.Position.Y > -10 then
+		if Object and Object:IsDescendantOf(Services.Workspace) and Object.PrimaryPart and Object:FindFirstChild("HidePrompt") then
+			local PrimaryPart = Object.PrimaryPart
+			local Position = PrimaryPart.Position
+			local Distance = LocalPlayer:DistanceFromCharacter(Position)
+			if Distance < Nearest.Distance and Position.Y > -10 then
 				local HiddenPlayer = Object:FindFirstChild("HiddenPlayer", true)
 				if HiddenPlayer and not HiddenPlayer.Value then
 					Nearest.Distance = Distance
@@ -5873,18 +5875,24 @@ Functions.RoomsAutoWalk.GetPathfindTarget = function()
 		if table.find(RoomsEntityList, Object.Name) and Object.PrimaryPart then
 			local Y = Object.PrimaryPart.Position.Y
 			if Y > -10 and Y < 150 then
-				if Object.Name == "A60" and not Toggles.RoomsAutoWalkIgnoreA60.Value or Object.Name ~= "A60" then
-					return Functions.RoomsAutoWalk.GetNearestHidingSpot() or CurrentRooms[tostring(LatestRoom.Value)]:FindFirstChild("RoomExit")
+				if (Object.Name == "A60" and not Toggles.RoomsAutoWalkIgnoreA60.Value) or Object.Name ~= "A60" then
+					local HidingSpot = Functions.RoomsAutoWalk.GetNearestHidingSpot()
+					if HidingSpot then return HidingSpot end
+					break
 				end
 			end
 		end
 	end
-	return CurrentRooms[tostring(LatestRoom.Value)]:FindFirstChild("RoomExit")
+	local CurrentRoom = CurrentRooms[tostring(LatestRoom.Value)]
+	return CurrentRoom and CurrentRoom:FindFirstChild("RoomExit") or nil
 end
 
 Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(function()
 	if Floor ~= "Rooms" or not Toggles.RoomsAutoWalk.Value or Globals.RoomsAutoWalkActive or not CollisionPart or LatestRoom.Value >= 1000 then return end
 	Globals.RoomsAutoWalkActive = true
+	local WalkCharacter, WalkHumanoid, WalkRootPart = Character, Humanoid, RootPart
+	local WalkCollisionPart = CollisionPart
+	local Success, ErrorMessage = xpcall(function()
 
 	local Path = Services.PathfindingService:CreatePath({
 		AgentCanJump = true, AgentCanClimb = false, WaypointSpacing = 4,
@@ -5927,7 +5935,9 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 		return
 	end
 
-	Path:ComputeAsync(CollisionPart.Position, TargetPosition)
+	if not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then return end
+	Path:ComputeAsync(WalkCollisionPart.Position, TargetPosition)
+	if not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then return end
 	local Waypoints = Path:GetWaypoints()
 
 	if #Waypoints == 0 then
@@ -5963,7 +5973,7 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 		local LastTargetCheck = 0
 
 		while not Finished do
-			if Stuck or not Toggles.RoomsAutoWalk.Value then
+			if Stuck or not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then
 				Finished = true
 				break
 			end
@@ -6013,6 +6023,16 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 		Humanoid:MoveTo(RootPart.Position)
 	end
 
+	end, debug.traceback)
+
+	if not Success then
+		pcall(function()
+			if WalkHumanoid and WalkRootPart and WalkRootPart.Parent then
+				WalkHumanoid:MoveTo(WalkRootPart.Position)
+			end
+		end)
+		warn("[Rooms AutoWalk] Worker stopped after an error: " .. tostring(ErrorMessage))
+	end
 	Globals.RoomsAutoWalkActive = false
 end)
 
