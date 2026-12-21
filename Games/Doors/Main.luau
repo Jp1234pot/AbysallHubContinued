@@ -7805,49 +7805,58 @@ Functions.HandleObject = function(Object)
 		local LockPromptNames = { UnlockPrompt=true, SkullPrompt=true, LockPrompt=true, ThingToEnable=true, FusesPrompt=true }
 
 		if Functions.CheckCompatability({"fireproximityprompt"}) and Floor ~= "OldHotel" and Floor ~= "Fools" then
-			local IsLockPrompt = LockPromptNames[Object.Name] and Object.Parent.Name ~= "Handle" and Object.Parent.Name ~= "LockHolder"
-				or (Object.Parent and Object.Parent:GetAttribute("Locked") == true)
-				or (Object.Parent and Object.Parent.Parent and Object.Parent.Parent.Name == "Locker_Small_Locked" and Object.Name == "ActivateEventPrompt")
+			local OriginalParent = Object.Parent
+			local IsLockPrompt = OriginalParent and (
+				(LockPromptNames[Object.Name] and OriginalParent.Name ~= "Handle" and OriginalParent.Name ~= "LockHolder")
+				or OriginalParent:GetAttribute("Locked") == true
+				or (OriginalParent.Parent and OriginalParent.Parent.Name == "Locker_Small_Locked" and Object.Name == "ActivateEventPrompt")
+			)
 
 			if IsLockPrompt then
 				local FakePrompt = Object:Clone()
 				FakePrompt:SetAttribute("FakePrompt", true)
 				task.wait()
-				FakePrompt.Parent = Object.Parent
-
-				FakePrompt:SetAttribute("HoldDuration_Old", Object:GetAttribute("HoldDuration_Old"))
-				FakePrompt:SetAttribute("RequiresLineOfSight_Old", Object:GetAttribute("RequiresLineOfSight_Old"))
-				FakePrompt:SetAttribute("MaxActivationDistance_Old", Object:GetAttribute("MaxActivationDistance_Old"))
-
-				FakePrompt.HoldDuration = Object.HoldDuration
-				FakePrompt.RequiresLineOfSight = Object.RequiresLineOfSight
-				FakePrompt.MaxActivationDistance = Object.MaxActivationDistance
-
-				if Toggles.InstantPrompts.Value    then FakePrompt.HoldDuration = 0 end
-				if Toggles.PromptClip.Value        then FakePrompt.RequiresLineOfSight = false end
-				FakePrompt.MaxActivationDistance = FakePrompt:GetAttribute("MaxActivationDistance_Old") * Options.PromptReachSlider.Value
-
-				FakePrompts[FakePrompt] = Object
-				pcall(function() Object.Parent = Globals.PromptContainer end)
-
-				local FPEnabledConn = Object:GetPropertyChangedSignal("Enabled"):Connect(function()
-					FakePrompt.Enabled = Object.Enabled
-				end)
-				Object:GetPropertyChangedSignal("ActionText"):Once(function()
-					Object.Parent = FakePrompt.Parent
+				if not Object.Parent or Object.Parent ~= OriginalParent or not OriginalParent:IsDescendantOf(Services.Workspace) then
 					FakePrompt:Destroy()
-					FPEnabledConn:Disconnect()
-				end)
-				Object.Destroying:Once(function()
-					FakePrompt:Destroy()
-					FPEnabledConn:Disconnect()
-				end)
-				table.insert(Connections, FPEnabledConn)
-				table.insert(Objects.Prompts, FakePrompt)
+				else
+					FakePrompt.Parent = OriginalParent
+					FakePrompt:SetAttribute("HoldDuration_Old", Object:GetAttribute("HoldDuration_Old"))
+					FakePrompt:SetAttribute("RequiresLineOfSight_Old", Object:GetAttribute("RequiresLineOfSight_Old"))
+					FakePrompt:SetAttribute("MaxActivationDistance_Old", Object:GetAttribute("MaxActivationDistance_Old"))
+					FakePrompt.HoldDuration = Object.HoldDuration
+					FakePrompt.RequiresLineOfSight = Object.RequiresLineOfSight
+					FakePrompt.MaxActivationDistance = Object.MaxActivationDistance
+					if Toggles.InstantPrompts.Value then FakePrompt.HoldDuration = 0 end
+					if Toggles.PromptClip.Value then FakePrompt.RequiresLineOfSight = false end
+					FakePrompt.MaxActivationDistance = (FakePrompt:GetAttribute("MaxActivationDistance_Old") or FakePrompt.MaxActivationDistance) * Options.PromptReachSlider.Value
 
-				FakePrompt.Enabled = false
-				task.wait()
-				FakePrompt.Enabled = Object.Enabled
+					FakePrompts[FakePrompt] = Object
+					local Moved = pcall(function() Object.Parent = Globals.PromptContainer end)
+					if not Moved then
+						FakePrompts[FakePrompt] = nil
+						FakePrompt:Destroy()
+					else
+						local FPEnabledConn
+						local function CleanupFake(Restore)
+							if FPEnabledConn then FPEnabledConn:Disconnect() FPEnabledConn = nil end
+							if Restore and Object.Parent and FakePrompt.Parent then
+								pcall(function() Object.Parent = FakePrompt.Parent end)
+							end
+							FakePrompts[FakePrompt] = nil
+							if FakePrompt.Parent then FakePrompt:Destroy() end
+						end
+						FPEnabledConn = Object:GetPropertyChangedSignal("Enabled"):Connect(function()
+							if FakePrompt.Parent then FakePrompt.Enabled = Object.Enabled end
+						end)
+						Object:GetPropertyChangedSignal("ActionText"):Once(function() CleanupFake(true) end)
+						Object.Destroying:Once(function() CleanupFake(false) end)
+						table.insert(Connections, FPEnabledConn)
+						table.insert(Objects.Prompts, FakePrompt)
+						FakePrompt.Enabled = false
+						task.wait()
+						if FakePrompt.Parent and Object.Parent then FakePrompt.Enabled = Object.Enabled end
+					end
+				end
 			end
 		end
 		table.insert(Objects.Prompts, Object)
@@ -8070,6 +8079,8 @@ Connections.PlayerHandler = Services.Players.PlayerAdded:Connect(function(Player
 end)
 
 local PromptsToFire = {}
+local PromptQueueHead, PromptQueueTail = 1, 0
+local PromptQueued = setmetatable({}, { __mode = "k" })
 local PromptCooldown = {}
 
 -- Prompts
@@ -8078,70 +8089,94 @@ Functions.FirePrompt = envFire
 Functions.ForceFirePrompt = envFire
 if not Functions.FirePrompt then
 	Functions.FirePrompt = function(Prompt)
-		if not Prompt:IsA("ProximityPrompt") or PromptCooldown[Prompt] or table.find(PromptsToFire, Prompt) or not Camera then return end
-		table.insert(PromptsToFire, Prompt)
+		if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
+			or PromptCooldown[Prompt] or PromptQueued[Prompt] or not Camera
+		then return end
+		PromptQueueTail += 1
+		PromptsToFire[PromptQueueTail] = Prompt
+		PromptQueued[Prompt] = true
 	end
 	Functions.ForceFirePrompt = Functions.FirePrompt
 
 	task.spawn(function()
 		while task.wait() do
-			local Prompt = table.remove(PromptsToFire, 1)
-			if not Prompt then continue end
-			PromptCooldown[Prompt] = true
-
-			local OldDist   = Prompt.MaxActivationDistance
-			local OldEnable = Prompt.Enabled
-			local OldParent = Prompt.Parent
-			local OldHold   = Prompt.HoldDuration
-			local OldLOS    = Prompt.RequiresLineOfSight
-
-			Prompt.MaxActivationDistance = 99999
-			Prompt.Enabled = true
-			Prompt.HoldDuration = 0
-			Prompt.RequiresLineOfSight = false
-
-			local TempPart = Instance.new("Part")
-			TempPart.Parent = Services.Workspace
-			TempPart.CanCollide = false TempPart.CanQuery = false TempPart.CanTouch = false
-			TempPart.Anchored = true TempPart.Transparency = 1
-			TempPart.Size = Vector3.new(0.001, 0.001, 0.001)
-			TempPart.Position = Camera.CFrame:ToWorldSpace(CFrame.new(0, 0, -0.1)).Position
-
-			if not Prompt or not OldParent then
-				TempPart:Destroy()
-				PromptCooldown[Prompt] = nil
+			if PromptQueueHead > PromptQueueTail then
+				PromptsToFire = {}
+				PromptQueueHead, PromptQueueTail = 1, 0
 				continue
 			end
+			local Prompt = PromptsToFire[PromptQueueHead]
+			PromptsToFire[PromptQueueHead] = nil
+			PromptQueueHead += 1
+			PromptQueued[Prompt] = nil
+			if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent then continue end
+			PromptCooldown[Prompt] = true
 
-			pcall(function() Prompt.Parent = TempPart end)
+			local OldDist, OldEnable, OldParent, OldHold, OldLOS
+			local TempPart, ShownConn, FiredConn
+			local Mutated = false
+			local ok, err = xpcall(function()
+				OldDist = Prompt.MaxActivationDistance
+				OldEnable = Prompt.Enabled
+				OldParent = Prompt.Parent
+				OldHold = Prompt.HoldDuration
+				OldLOS = Prompt.RequiresLineOfSight
+				if not OldParent then return end
 
-			local Shown, Fired = false, false
+				TempPart = Instance.new("Part")
+				TempPart.CanCollide = false
+				TempPart.CanQuery = false
+				TempPart.CanTouch = false
+				TempPart.Anchored = true
+				TempPart.Transparency = 1
+				TempPart.Size = Vector3.new(0.001, 0.001, 0.001)
+				local CurrentCamera = Camera
+				if not CurrentCamera then return end
+				TempPart.Position = CurrentCamera.CFrame:ToWorldSpace(CFrame.new(0, 0, -0.1)).Position
+				TempPart.Parent = Services.Workspace
 
-			local ShownConn = Services.ProximityPromptService.PromptShown:Connect(function(P)
-				if P == Prompt then Shown = true end
-			end)
-			local FiredConn = Prompt.Triggered:Connect(function() Fired = true end)
+				Prompt.MaxActivationDistance = 99999
+				Prompt.Enabled = true
+				Prompt.HoldDuration = 0
+				Prompt.RequiresLineOfSight = false
+				Mutated = true
+				Prompt.Parent = TempPart
 
-			local T1 = 0
-			while not Shown and T1 < 5 do T1 += 1 task.wait() end
+				local Shown, Fired = false, false
+				ShownConn = Services.ProximityPromptService.PromptShown:Connect(function(P)
+					if P == Prompt then Shown = true end
+				end)
+				FiredConn = Prompt.Triggered:Connect(function() Fired = true end)
 
-			local T2 = 0
-			while not Fired and T2 < 5 do
-				Prompt:InputHoldBegin()
-				Prompt:InputHoldEnd()
-				T2 += 1 task.wait()
+				local T1 = 0
+				while not Shown and T1 < 5 and Prompt.Parent do T1 += 1 task.wait() end
+				local T2 = 0
+				while not Fired and T2 < 5 and Prompt.Parent do
+					Prompt:InputHoldBegin()
+					Prompt:InputHoldEnd()
+					T2 += 1
+					task.wait()
+				end
+			end, debug.traceback)
+
+			if ShownConn then ShownConn:Disconnect() end
+			if FiredConn then FiredConn:Disconnect() end
+			if Mutated and typeof(Prompt) == "Instance" then
+				pcall(function()
+					if Prompt.Parent then
+						Prompt.MaxActivationDistance = OldDist
+						Prompt.Enabled = OldEnable
+						Prompt.HoldDuration = OldHold
+						Prompt.RequiresLineOfSight = OldLOS
+					end
+				end)
+				if OldParent and OldParent.Parent then
+					pcall(function() if Prompt.Parent then Prompt.Parent = OldParent end end)
+				end
 			end
-
-			Prompt.MaxActivationDistance = OldDist
-			Prompt.Enabled = OldEnable
-			Prompt.HoldDuration = OldHold
-			Prompt.RequiresLineOfSight = OldLOS
-			pcall(function() Prompt.Parent = OldParent end)
-			task.wait()
+			if TempPart and TempPart.Parent then TempPart:Destroy() end
 			PromptCooldown[Prompt] = nil
-			TempPart:Destroy()
-			ShownConn:Disconnect()
-			FiredConn:Disconnect()
+			if not ok then warn("[Abysall] Prompt fallback failed: "..tostring(err)) end
 		end
 	end)
 end
