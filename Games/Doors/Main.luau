@@ -2324,6 +2324,7 @@ local AutoHotelProcessingRooms = {}
 local AutoHotelGeneration = 0
 local AutoHotelRoomsConnection
 local AutoHotelWorkspaceConnection
+local AutoHotelWorkspaceRemovedConnection
 
 local AutoHotelEntityNames = {
 	["RushMoving"] = true,
@@ -2677,6 +2678,10 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 		AutoHotelWorkspaceConnection:Disconnect()
 		AutoHotelWorkspaceConnection = nil
 	end
+	if AutoHotelWorkspaceRemovedConnection then
+		AutoHotelWorkspaceRemovedConnection:Disconnect()
+		AutoHotelWorkspaceRemovedConnection = nil
+	end
 
 	AutoHotelEntityPause = false
 	table.clear(AutoHotelProcessedRooms)
@@ -2719,7 +2724,6 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 			AutoHotelBindCurrentRooms(AutoHotelChild)
 		end
 	end)
-	local AutoHotelWorkspaceRemovedConnection
 	AutoHotelWorkspaceRemovedConnection = workspace.ChildRemoved:Connect(function(AutoHotelChild)
 		if AutoHotelChild == AutoHotelBoundCurrentRooms then
 			AutoHotelBindCurrentRooms(nil)
