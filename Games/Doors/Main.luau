@@ -8914,149 +8914,149 @@ Library:OnUnload(function()
 	end
 
 	SafeUnloadStep(function()
-	for _, Object in Objects.Entities do
-			if Object.Name == "Snare" or Object.Name == "GiggleCeiling" then
-				local Hitbox = Object:FindFirstChild("Hitbox")
-				if Hitbox then Hitbox.CanTouch = true end
-			end
-			if Object.Name == "GloomPile" then
-				for _, Part in Object:GetDescendants() do
-					if Part:IsA("BasePart") then Part.CanTouch = true end
+		for _, Object in Objects.Entities do
+				if Object.Name == "Snare" or Object.Name == "GiggleCeiling" then
+					local Hitbox = Object:FindFirstChild("Hitbox")
+					if Hitbox then Hitbox.CanTouch = true end
+				end
+				if Object.Name == "GloomPile" then
+					for _, Part in Object:GetDescendants() do
+						if Part:IsA("BasePart") then Part.CanTouch = true end
+					end
+				end
+				if Object.Name == "FakeDoor" or Object.Name == "DoorFake" then
+					local Hidden = Object:FindFirstChild("Hidden")
+					if Hidden then Hidden.CanTouch = true end
+					local Lock = Object:FindFirstChild("Lock")
+					if Lock and Lock:FindFirstChild("UnlockPrompt") then Lock.UnlockPrompt.Enabled = true end
+				end
+				if Object.Name == "SideroomSpace" then
+					local Coll = Object:FindFirstChild("Collision")
+					if Coll then Coll.CanCollide = false Coll.CanTouch = true end
 				end
 			end
-			if Object.Name == "FakeDoor" or Object.Name == "DoorFake" then
-				local Hidden = Object:FindFirstChild("Hidden")
-				if Hidden then Hidden.CanTouch = true end
-				local Lock = Object:FindFirstChild("Lock")
-				if Lock and Lock:FindFirstChild("UnlockPrompt") then Lock.UnlockPrompt.Enabled = true end
+	end)
+
+	SafeUnloadStep(function()
+		for _, Object in Objects.SeekBridges do Object:Destroy() end
+	end)
+
+	SafeUnloadStep(function()
+		for _, Fog in Globals.FogInstances do
+				Fog.Density = Fog:GetAttribute("Density_Old")
 			end
-			if Object.Name == "SideroomSpace" then
-				local Coll = Object:FindFirstChild("Collision")
-				if Coll then Coll.CanCollide = false Coll.CanTouch = true end
+			Services.Lighting.FogEnd = Globals.OldFog
+	end)
+
+	SafeUnloadStep(function()
+		local Vignette = Globals.MainUI:FindFirstChild("HideVignette") or Globals.MainUI.MainFrame:FindFirstChild("HideVignette")
+			if Vignette then Vignette.Image = "rbxassetid://6100076320" end
+	end)
+
+	SafeUnloadStep(function()
+		local ModuleRestores = { Screech = "Screech", Glitch = "Glitch", GlitchScreech = "GlitchScreech", Shade = "Shade", SpiderJumpscare = "SpiderJumpscare", A90 = "A90", Dread = "Dread", Void = "Void" }
+			for Key, OriginalName in ModuleRestores do
+				if Modules[Key] then Modules[Key].Name = OriginalName end
 			end
-		end
 	end)
 
 	SafeUnloadStep(function()
-	for _, Object in Objects.SeekBridges do Object:Destroy() end
+		FakeEvents.Screech:Destroy()
+			FakeEvents.Screech_Real.Parent = RemotesFolder
+			FakeEvents.Shade:Destroy()
+			FakeEvents.Shade_Real.Parent = RemotesFolder
+
+			if FakeEvents.A90_Real then
+				FakeEvents.A90:Destroy()
+				FakeEvents.A90_Real.Parent = RemotesFolder
+			end
+			if FakeEvents.Surge_Real then
+				FakeEvents.Surge:Destroy()
+				FakeEvents.Surge_Real.Parent = RemotesFolder
+			end
 	end)
 
 	SafeUnloadStep(function()
-	for _, Fog in Globals.FogInstances do
-			Fog.Density = Fog:GetAttribute("Density_Old")
-		end
-		Services.Lighting.FogEnd = Globals.OldFog
+		Globals.SeekNodesFolder:Destroy()
+			Globals.RoomsNodesFolder:Destroy()
+			Globals.ManipulateBody:Destroy()
 	end)
 
 	SafeUnloadStep(function()
-	local Vignette = Globals.MainUI:FindFirstChild("HideVignette") or Globals.MainUI.MainFrame:FindFirstChild("HideVignette")
-		if Vignette then Vignette.Image = "rbxassetid://6100076320" end
+		local OldAmbient = CurrentRooms:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom"))):GetAttribute("Ambient")
+			Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = OldAmbient }):Play()
 	end)
 
 	SafeUnloadStep(function()
-	local ModuleRestores = { Screech = "Screech", Glitch = "Glitch", GlitchScreech = "GlitchScreech", Shade = "Shade", SpiderJumpscare = "SpiderJumpscare", A90 = "A90", Dread = "Dread", Void = "Void" }
-		for Key, OriginalName in ModuleRestores do
-			if Modules[Key] then Modules[Key].Name = OriginalName end
-		end
-	end)
-
-	SafeUnloadStep(function()
-	FakeEvents.Screech:Destroy()
-		FakeEvents.Screech_Real.Parent = RemotesFolder
-		FakeEvents.Shade:Destroy()
-		FakeEvents.Shade_Real.Parent = RemotesFolder
-	
-		if FakeEvents.A90_Real then
-			FakeEvents.A90:Destroy()
-			FakeEvents.A90_Real.Parent = RemotesFolder
-		end
-		if FakeEvents.Surge_Real then
-			FakeEvents.Surge:Destroy()
-			FakeEvents.Surge_Real.Parent = RemotesFolder
-		end
-	end)
-
-	SafeUnloadStep(function()
-	Globals.SeekNodesFolder:Destroy()
-		Globals.RoomsNodesFolder:Destroy()
-		Globals.ManipulateBody:Destroy()
-	end)
-
-	SafeUnloadStep(function()
-	local OldAmbient = CurrentRooms:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom"))):GetAttribute("Ambient")
-		Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = OldAmbient }):Play()
-	end)
-
-	SafeUnloadStep(function()
-	for _, Prompt in Objects.Prompts do
-			local OriginalPrompt = FakePrompts[Prompt]
-			if OriginalPrompt then
-				local RestoreParent = Prompt.Parent
-				if RestoreParent then
-					pcall(function() OriginalPrompt.Parent = RestoreParent end)
+		for _, Prompt in Objects.Prompts do
+				local OriginalPrompt = FakePrompts[Prompt]
+				if OriginalPrompt then
+					local RestoreParent = Prompt.Parent
+					if RestoreParent then
+						pcall(function() OriginalPrompt.Parent = RestoreParent end)
+					end
+					FakePrompts[Prompt] = nil
+					pcall(function() Prompt:Destroy() end)
 				end
-				FakePrompts[Prompt] = nil
-				pcall(function() Prompt:Destroy() end)
+				pcall(function()
+					if not Prompt.Parent then return end
+					local OldHold = Prompt:GetAttribute("HoldDuration_Old")
+					local OldLOS = Prompt:GetAttribute("RequiresLineOfSight_Old")
+					local OldDistance = Prompt:GetAttribute("MaxActivationDistance_Old")
+					if OldHold ~= nil then Prompt.HoldDuration = OldHold end
+					if OldLOS ~= nil then Prompt.RequiresLineOfSight = OldLOS end
+					if OldDistance ~= nil then Prompt.MaxActivationDistance = OldDistance end
+				end)
 			end
-			pcall(function()
-				if not Prompt.Parent then return end
-				local OldHold = Prompt:GetAttribute("HoldDuration_Old")
-				local OldLOS = Prompt:GetAttribute("RequiresLineOfSight_Old")
-				local OldDistance = Prompt:GetAttribute("MaxActivationDistance_Old")
-				if OldHold ~= nil then Prompt.HoldDuration = OldHold end
-				if OldLOS ~= nil then Prompt.RequiresLineOfSight = OldLOS end
-				if OldDistance ~= nil then Prompt.MaxActivationDistance = OldDistance end
-			end)
-		end
 	end)
 
 	SafeUnloadStep(function()
-	Character:SetAttribute("CanJump",  OldJump)
-		Character:SetAttribute("CanSlide", OldSlide)
+		Character:SetAttribute("CanJump",  OldJump)
+			Character:SetAttribute("CanSlide", OldSlide)
 	end)
 
 	SafeUnloadStep(function()
-	for _, Object in Services.Workspace:GetDescendants() do
-			task.spawn(function() Functions.RemoveESP(Object) end)
-		end
+		for _, Object in Services.Workspace:GetDescendants() do
+				task.spawn(function() Functions.RemoveESP(Object) end)
+			end
 	end)
 
 	SafeUnloadStep(function()
-	Humanoid.WalkSpeed  = Functions.GetCurrentSpeed()
-		Humanoid.JumpPower  = 5
-		Humanoid.HipHeight  = 2.367
+		Humanoid.WalkSpeed  = Functions.GetCurrentSpeed()
+			Humanoid.JumpPower  = 5
+			Humanoid.HipHeight  = 2.367
 	end)
 
 	SafeUnloadStep(function()
-	local BaseY = 0.18
-		Collision.Position          = RootPart.Position + Vector3.new(0, BaseY, 0)
-		CollisionPart.Position      = RootPart.Position + Vector3.new(0, BaseY, 0)
-		CollisionPartClone.Position = RootPart.Position + Vector3.new(0, BaseY, 0)
-	
-		if Collision:FindFirstChild("CollisionCrouch") then
-			Collision.CollisionCrouch.Position = RootPart.Position + Vector3.new(0, -0.982, 0)
-		end
+		local BaseY = 0.18
+			Collision.Position          = RootPart.Position + Vector3.new(0, BaseY, 0)
+			CollisionPart.Position      = RootPart.Position + Vector3.new(0, BaseY, 0)
+			CollisionPartClone.Position = RootPart.Position + Vector3.new(0, BaseY, 0)
+
+			if Collision:FindFirstChild("CollisionCrouch") then
+				Collision.CollisionCrouch.Position = RootPart.Position + Vector3.new(0, -0.982, 0)
+			end
 	end)
 
 	SafeUnloadStep(function()
-	CollisionClone:Destroy()
-		CollisionPartClone:Destroy()
-		Abysall.ESPLibrary:Unload()
+		CollisionClone:Destroy()
+			CollisionPartClone:Destroy()
+			Abysall.ESPLibrary:Unload()
 	end)
 
 	SafeUnloadStep(function()
-	if Main_Game then
-			Main_Game.fovtarget   = 70
-			Main_Game.spring.Speed = 8
-			Main_Game.tooloffset   = Vector3.zero
-		end
+		if Main_Game then
+				Main_Game.fovtarget   = 70
+				Main_Game.spring.Speed = 8
+				Main_Game.tooloffset   = Vector3.zero
+			end
 	end)
 
 	SafeUnloadStep(function()
-	if Globals.OriginalGetMoveVector then 
-			local Controls = require(LocalPlayer.PlayerScripts.PlayerModule):GetControls()
-			Controls.GetMoveVector = Globals.OriginalGetMoveVector
-		end
+		if Globals.OriginalGetMoveVector then 
+				local Controls = require(LocalPlayer.PlayerScripts.PlayerModule):GetControls()
+				Controls.GetMoveVector = Globals.OriginalGetMoveVector
+			end
 	end)
 	
 	getgenv().Abysall = nil
