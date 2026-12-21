@@ -8135,11 +8135,11 @@ if not Functions.FirePrompt then
 				TempPart.Position = CurrentCamera.CFrame:ToWorldSpace(CFrame.new(0, 0, -0.1)).Position
 				TempPart.Parent = Services.Workspace
 
+				Mutated = true
 				Prompt.MaxActivationDistance = 99999
 				Prompt.Enabled = true
 				Prompt.HoldDuration = 0
 				Prompt.RequiresLineOfSight = false
-				Mutated = true
 				Prompt.Parent = TempPart
 
 				local Shown, Fired = false, false
