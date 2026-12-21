@@ -6213,6 +6213,7 @@ end
 local function RunKnobFarmWorker(Generation)
 	local AliveChangedConnection
 	local Success, ErrorMessage = pcall(function()
+		if IsKnobFarmCancelled(Generation) then return end
 		local StartingCharacter = LocalPlayer.Character
 		local StartingHumanoid = StartingCharacter and StartingCharacter:FindFirstChildOfClass("Humanoid")
 		if not StartingCharacter or not StartingHumanoid or StartingHumanoid.Health <= 0 then return end
@@ -6224,6 +6225,8 @@ local function RunKnobFarmWorker(Generation)
 				SawDeath = true
 			end
 		end)
+
+		if IsKnobFarmCancelled(Generation) then return end
 
 		local KillRequested = false
 		if Functions.CheckCompatability({"replicatesignal"}) then
@@ -8406,7 +8409,11 @@ Connections.PromptFixer = Services.RunService.Heartbeat:Connect(function()
 end)
 
 if LocalPlayer.Character then
-	task.spawn(function() Functions.HandleCharacter(LocalPlayer.Character) end)
+	task.spawn(function()
+		if not Unloading and LocalPlayer.Character then
+			Functions.HandleCharacter(LocalPlayer.Character)
+		end
+	end)
 end
 
 Connections.LocalCharacterAdded = LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
