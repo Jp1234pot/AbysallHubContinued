@@ -8241,6 +8241,18 @@ local function IsValidPrompt(Prompt)
 		and Prompt:IsDescendantOf(Services.Workspace)
 end
 
+local function GetPromptParent(Prompt)
+	if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") then return nil end
+	local Parent = Prompt.Parent
+	if not Parent or not Prompt:IsDescendantOf(Services.Workspace) then return nil end
+	return Parent
+end
+
+local function GetPromptParentName(Prompt)
+	local Parent = GetPromptParent(Prompt)
+	return Parent and Parent.Name or nil
+end
+
 local function IsExcludedPrompt(Prompt)
 	if not IsValidPrompt(Prompt) then return true end
 	if PROMPT_NAMES[Prompt.Name] then return true end
@@ -8269,7 +8281,10 @@ Functions.TriggerPrompt = function(Prompt)
 	end
 	if TriggerDebounce then return end
 
-	local ParentItem = Functions.HasItem(Prompt.Parent.Name)
+	local ParentName = GetPromptParentName(Prompt)
+	if not ParentName then return end
+	local ParentItem = Functions.HasItem(ParentName)
+	if not IsValidPrompt(Prompt) then return end
 	if ParentItem and ParentItem:GetAttribute("Durability") and ParentItem:GetAttribute("DurabilityMax")
 		and ParentItem:GetAttribute("Durability") >= ParentItem:GetAttribute("DurabilityMax")
 	then return end
@@ -8286,41 +8301,42 @@ Functions.TriggerPrompt = function(Prompt)
 		local HasKey = false
 		for _, K in KeyItems do if Functions.HasItem(K, true) then HasKey = true break end end
 		for _, K in OffhandKeyItems do if Functions.HasItem(K) then HasKey = true break end end
-		if not HasKey then return end
+		if not HasKey or not IsValidPrompt(Prompt) then return end
 	end
 
-	if Prompt.Parent.Name == "CuttableVines" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Chest_Vine" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Cellar" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
-	if Prompt.Parent.Name == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
-	if Prompt.Parent.Name == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
-	if Functions.HasItem("Shears", true) and IsLockPrompt and Prompt.Parent.Name ~= "CuttableVines" and Prompt.Parent.Name ~= "Chest_Vine" and Prompt.Parent.Name ~= "Cellar" then return end
+	if not IsValidPrompt(Prompt) then return end
+	if GetPromptParentName(Prompt) == "CuttableVines" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Chest_Vine" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Cellar" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
+	if GetPromptParentName(Prompt) == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
+	if GetPromptParentName(Prompt) == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
+	if Functions.HasItem("Shears", true) and IsLockPrompt and GetPromptParentName(Prompt) ~= "CuttableVines" and GetPromptParentName(Prompt) ~= "Chest_Vine" and GetPromptParentName(Prompt) ~= "Cellar" then return end
 
-	if Prompt.Parent.Name == "GlitchCube" and Options.AutoInteractIgnoreList.Value["Glitch Fragments"] then return end
+	if GetPromptParentName(Prompt) == "GlitchCube" and Options.AutoInteractIgnoreList.Value["Glitch Fragments"] then return end
 
-	if (Prompt.Parent.Name == "KeyObtain" and (Functions.HasItem("Key") or Functions.HasItem("KeyBackdoor")))
-		or (Prompt.Parent.Name == "ElectricalKeyObtain" and Functions.HasItem("KeyElectrical"))
+	if (GetPromptParentName(Prompt) == "KeyObtain" and (Functions.HasItem("Key") or Functions.HasItem("KeyBackdoor")))
+		or (GetPromptParentName(Prompt) == "ElectricalKeyObtain" and Functions.HasItem("KeyElectrical"))
 	then return end
 
 	if Prompt:IsDescendantOf(Drops) and Options.AutoInteractIgnoreList.Value["Dropped Items"] then return end
-	if Prompt.Parent.Name == "TrackLever" then return end
+	if GetPromptParentName(Prompt) == "TrackLever" then return end
 	if Prompt.Name == "ActivateEventPrompt" and (Prompt.ActionText == "Close"
-		or Prompt.Parent.Name == "ElevatorBreaker"
+		or GetPromptParentName(Prompt) == "ElevatorBreaker"
 		or (Prompt.Parent.Parent and Prompt.Parent.Parent.Name == "IndustrialGate"))
 	then return end
-	if Prompt.Name == "ActivateEventPrompt" and (Prompt.Parent.Name == "Padlock" or Prompt.Parent.Name == "MinesAnchor") then return end
-	if Prompt.Parent.Name == "LeverForGate" and Prompt:GetAttribute("Interactions") then return end
+	if Prompt.Name == "ActivateEventPrompt" and (GetPromptParentName(Prompt) == "Padlock" or GetPromptParentName(Prompt) == "MinesAnchor") then return end
+	if GetPromptParentName(Prompt) == "LeverForGate" and Prompt:GetAttribute("Interactions") then return end
 	if Prompt.Parent.Parent and (Prompt.Parent.Parent.Name == "DoorFake" or Prompt.Parent.Parent.Name == "FakeDoor") then return end
 	if Prompt.Parent:GetAttribute("JeffShop") and Options.AutoInteractIgnoreList.Value["Jeff Items"] then return end
 	if Prompt:GetAttribute("AutoInteractIgnore") then return end
 	if Prompt.Name == "PushPrompt" and Options.AutoInteractIgnoreList.Value["Minecarts"] then return end
-	if (Prompt.Parent.Name == "GoldPile" or Prompt.Parent.Name == "StardustPickup") and Options.AutoInteractIgnoreList.Value["Currency"] then return end
+	if (GetPromptParentName(Prompt) == "GoldPile" or GetPromptParentName(Prompt) == "StardustPickup") and Options.AutoInteractIgnoreList.Value["Currency"] then return end
 
-	if Prompt.Parent.Name == "Bandage" then
+	if GetPromptParentName(Prompt) == "Bandage" then
 		local BPack = Functions.HasItem("BandagePack")
 		if Humanoid.Health >= Humanoid.MaxHealth and not BPack then return end
 		if BPack and BPack:GetAttribute("Durability") >= BPack:GetAttribute("DurabilityMax") then return end
 	end
 
-	if Prompt.Parent.Name == "Battery" then
+	if GetPromptParentName(Prompt) == "Battery" then
 		local Tool = Character:FindFirstChildOfClass("Tool")
 		local BPack = Functions.HasItem("BatteryPack")
 		if not Tool and not BPack then return end
@@ -8336,11 +8352,11 @@ Functions.TriggerPrompt = function(Prompt)
 
 	if Prompt.Name == "HerbPrompt" and IsHerbEffectActive() then return end
 
-	if (Prompt.Parent.Name == "LibraryHintPaper" or Prompt.Parent.Name == "PickupItem") and (Functions.HasItem("LibraryHintPaper") or Functions.HasItem("LibraryHintPaperHard")) then return end
-	if Prompt.Parent.Name == "AlarmClock" and Functions.HasItem("AlarmClock") then return end
-	if Prompt.Parent.Name == "KeyObtainFake" or Prompt.Parent.Name == "TithingPlate" then return end
-	if Prompt.Parent.Name == "StarBottle" then return end
-	if Prompt.Parent.Name == "PaperPlanePickup" or Prompt.Parent.Name == "PaperPlane" then return end
+	if (GetPromptParentName(Prompt) == "LibraryHintPaper" or GetPromptParentName(Prompt) == "PickupItem") and (Functions.HasItem("LibraryHintPaper") or Functions.HasItem("LibraryHintPaperHard")) then return end
+	if GetPromptParentName(Prompt) == "AlarmClock" and Functions.HasItem("AlarmClock") then return end
+	if GetPromptParentName(Prompt) == "KeyObtainFake" or GetPromptParentName(Prompt) == "TithingPlate" then return end
+	if GetPromptParentName(Prompt) == "StarBottle" then return end
+	if GetPromptParentName(Prompt) == "PaperPlanePickup" or GetPromptParentName(Prompt) == "PaperPlane" then return end
 
 	-- Prompt may have been removed while earlier checks yielded.
 	if not IsValidPrompt(Prompt) then return end
@@ -8376,7 +8392,7 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
 end)
 
 Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTriggered:Connect(function(Object)
-	if not Object:GetAttribute("FakePrompt") then return end
+	if not IsValidPrompt(Object) or not Object:GetAttribute("FakePrompt") then return end
 
 	local ToolNames = { "Lockpick","Shears","SkeletonKey","Key","GeneratorFuse","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
 	local AnimateToolNames = { "Lockpick","Shears","SkeletonKey","Key","KeyElectrical","KeyBackdoor","KeyIron", "Multitool" }
@@ -8395,37 +8411,47 @@ Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTrigger
 		local HasKey = false
 		for _, K in KeyItems do if Functions.HasItem(K, true) then HasKey = true break end end
 		for _, K in OffhandKeyItems do if Functions.HasItem(K) then HasKey = true break end end
-		if not HasKey then return end
+		if not HasKey or not IsValidPrompt(Prompt) then return end
 	end
 
-	if Prompt.Parent.Name == "CuttableVines" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Chest_Vine" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Cellar" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
-	if Prompt.Parent.Name == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
-	if Prompt.Parent.Name == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or Prompt.Parent.Name == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
-	if Functions.HasItem("Shears", true) and IsLockPrompt and Prompt.Parent.Name ~= "CuttableVines" and Prompt.Parent.Name ~= "Chest_Vine" and Prompt.Parent.Name ~= "Cellar" then return end
+	if GetPromptParentName(Prompt) == "CuttableVines" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Chest_Vine" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Cellar" and not Functions.HasItem("Shears", true) and not Functions.HasItem("Multitool", true) then return end
+	if GetPromptParentName(Prompt) == "SkullLock" and not Functions.HasItem("SkeletonKey", true) then return end
+	if GetPromptParentName(Prompt) == "Lock1" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) or GetPromptParentName(Prompt) == "Lock2" and not Functions.HasItem("Lockpick", true) and not Functions.HasItem("Multitool", true) then return end
+	if Functions.HasItem("Shears", true) and IsLockPrompt and GetPromptParentName(Prompt) ~= "CuttableVines" and GetPromptParentName(Prompt) ~= "Chest_Vine" and GetPromptParentName(Prompt) ~= "Cellar" then return end
 
+	if not IsValidPrompt(Prompt) then return end
 	if Tool and table.find(AnimateToolNames, Tool.Name) and Globals.UseAnimation and Globals.UseAnimationBreak then
 		Globals.UseAnimation:Stop()
 		Globals.UseAnimationBreak:Stop()
 		Globals.UseAnimationBreak:Play()
-		if Tool.Name == "Shears" then Tool:WaitForChild("Handle"):WaitForChild("sound_prompt"):Play() end
+		if Tool.Name == "Shears" then
+			local Handle = Tool:FindFirstChild("Handle")
+			local Sound = Handle and Handle:FindFirstChild("sound_prompt")
+			if Sound and Sound:IsA("Sound") then Sound:Play() end
+		end
 	end
 
 	local AnyTool = Character:FindFirstChildOfClass("Tool")
 	local ToolData = AnyTool and ItemNames[AnyTool.Name]
 	if AnyTool and ToolData and Toggles.InfiniteItemsToggle.Value and Options.InfiniteItemsList.Value[ToolData] then
 		Drops.ChildAdded:Once(function(NewTool)
-			local Prompt = NewTool:FindFirstChild("ModulePrompt")
+			if not NewTool or not NewTool.Parent then return end
+			local DroppedPrompt = NewTool:FindFirstChild("ModulePrompt")
 			local RealPrompt = FakePrompts[Object]
-			Functions.FirePrompt(Prompt)
-			Functions.FirePrompt(RealPrompt)
+			if IsValidPrompt(DroppedPrompt) then Functions.FirePrompt(DroppedPrompt) end
+			if IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
 		end)
 		Character.ChildAdded:Once(function(NewTool)
-			if NewTool.Name == "Shears" then NewTool:WaitForChild("Handle"):WaitForChild("sound_promptend"):Play() end
+			if NewTool.Name == "Shears" then
+				local Handle = NewTool:FindFirstChild("Handle")
+				local Sound = Handle and Handle:FindFirstChild("sound_promptend")
+				if Sound and Sound:IsA("Sound") then Sound:Play() end
+			end
 		end)
-		RemotesFolder.DropItem:FireServer(AnyTool)
+		if AnyTool.Parent == Character then RemotesFolder.DropItem:FireServer(AnyTool) end
 	else
 		local RealPrompt = FakePrompts[Object]
-		Functions.FirePrompt(RealPrompt)
+		if IsValidPrompt(RealPrompt) then Functions.FirePrompt(RealPrompt) end
 	end
 end)
 
