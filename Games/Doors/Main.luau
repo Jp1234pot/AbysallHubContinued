@@ -145,7 +145,6 @@ local Connections = {}
 
 
 local Globals = {}
-local Connections = {}
 local ESPConnections = {}
 local Groupboxes = {}
 local FakePrompts = {}
@@ -2246,6 +2245,7 @@ local AutoHotelLibraryRoomConnection
 local AutoHotelSeekConnection
 local AutoHotelEntityPause = false
 local AutoHotelRoomProcessTime = 0.5
+local autoHotelProcessConn
 local AutoHotelProcessedRooms = {}
 
 local AutoHotelEntityNames = {
@@ -2576,9 +2576,11 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 
 	if Options.AutoHotelRoomProcess then
 		AutoHotelRoomProcessTime = Options.AutoHotelRoomProcess.Value
-		Options.AutoHotelRoomProcess:OnChanged(function(Value)
-			AutoHotelRoomProcessTime = Value
-		end)
+		if not autoHotelProcessConn then
+			autoHotelProcessConn = Options.AutoHotelRoomProcess:OnChanged(function(val)
+				AutoHotelRoomProcessTime = val
+			end)
+		end
 	end
 
 	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
@@ -4302,97 +4304,62 @@ Toggles.OrbitDroppedItems:OnChanged(function(OrbitDroppedItemsEnabled)
 	end)
 end)
 
+-- AntiNoise
+local antiNoiseConn
+local noiseControls
 Toggles.AntiNoise:OnChanged(function(value)
-	for i = #Connections, 1, -1 do
-		local conn = Connections[i]
-		if conn and conn.Disconnect then
-			conn:Disconnect()
-		end
-		table.remove(Connections, i)
-	end
+	if antiNoiseConn then antiNoiseConn:Disconnect(); antiNoiseConn = nil end
 	if not value then return end
-	local antiNoiseConn = RunService.PreSimulation:Connect(function(dt)
-		if not value then return end
-		if not LocalPlayer:GetAttribute("Alive") then return end
-		local character = LocalPlayer.Character
-		if not character then return end
-		local rootPart = character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		local camera = workspace.CurrentCamera
-		if not rootPart or not humanoid or not camera then return end
-		if humanoid.Health <= 0 then return end
-		if rootPart.Anchored then return end
-		local state = humanoid:GetState()
-		if state == Enum.HumanoidStateType.Dead
-			or state == Enum.HumanoidStateType.Ragdoll
-			or state == Enum.HumanoidStateType.Climbing
-			or state == Enum.HumanoidStateType.Swimming then
-			return
+	if not noiseControls then
+		local playerModule = Services.Players.LocalPlayer:WaitForChild("PlayerScripts"):FindFirstChild("PlayerModule")
+		if playerModule then
+			local ok, mod = pcall(require, playerModule)
+			if ok and mod and mod.GetControls then noiseControls = mod:GetControls() end
 		end
-		humanoid.AutoRotate = false
-		humanoid:Move(Vector3.zero, false)
-		local inputVector = Controls:GetMoveVector()
-		local inputMagnitude = inputVector.Magnitude
-		if inputMagnitude <= 0 then
-			rootPart.AssemblyLinearVelocity = Vector3.zero
-			return
-		end
-		local cameraCFrame = camera.CFrame
-		local cameraForward = Vector3.new(cameraCFrame.LookVector.X, 0, cameraCFrame.LookVector.Z)
-		local cameraRight = Vector3.new(cameraCFrame.RightVector.X, 0, cameraCFrame.RightVector.Z)
-		if cameraForward.Magnitude < 0.001 or cameraRight.Magnitude < 0.001 then return end
-		cameraForward = cameraForward.Unit
-		cameraRight = cameraRight.Unit
-		local worldDirection = (cameraRight * inputVector.X) + (cameraForward * -inputVector.Z)
-		if worldDirection.Magnitude <= 0 then return end
-		worldDirection = worldDirection.Unit
-		local finalSpeed = humanoid.WalkSpeed * math.clamp(inputMagnitude, 0, 1)
-		local clampedDt = math.clamp(dt, 0, 1 / 30)
-		rootPart.AssemblyLinearVelocity = Vector3.zero
-		rootPart.CFrame = rootPart.CFrame + (worldDirection * finalSpeed * clampedDt)
-		rootPart.CFrame = CFrame.new(rootPart.Position, rootPart.Position + worldDirection)
+	end
+	antiNoiseConn = RunService.PreSimulation:Connect(function(dt)
+		if not Toggles.AntiNoise.Value then return end
+		if not Services.Players.LocalPlayer:GetAttribute("Alive") then return end
+		local char = Services.Players.LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local cam = workspace.CurrentCamera
+		if not (root and hum and cam and root:IsA("BasePart")) then return end
+		if hum.Health <= 0 or root.Anchored then return end
+		local state = hum:GetState()
+		if state == Enum.HumanoidStateType.Dead or state == Enum.HumanoidStateType.Ragdoll or state == Enum.HumanoidStateType.Climbing or state == Enum.HumanoidStateType.Swimming then return end
+		hum.AutoRotate = false
+		hum:Move(Vector3.zero, false)
+		local moveVec = noiseControls and noiseControls:GetMoveVector() or Vector3.zero
+		if moveVec.Magnitude <= 0 then root.AssemblyLinearVelocity = Vector3.zero; return end
+		local cf = cam.CFrame
+		local fwd = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		local right = Vector3.new(cf.RightVector.X, 0, cf.RightVector.Z)
+		if fwd.Magnitude < 0.001 or right.Magnitude < 0.001 then return end
+		local dir = (right.Unit * moveVec.X) + (fwd.Unit * -moveVec.Z)
+		if dir.Magnitude <= 0 then return end
+		dir = dir.Unit
+		local speed = hum.WalkSpeed * math.clamp(moveVec.Magnitude, 0, 1)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = CFrame.lookAt(root.Position + dir * speed * math.clamp(dt, 0, 1 / 30), root.Position + dir)
 	end)
-	Connections[#Connections + 1] = antiNoiseConn
 end)
 
+-- BypassNoise
+local bypassNoiseConn
 Toggles.BypassNoise:OnChanged(function(value)
-	for i = #Connections, 1, -1 do
-		local existingConnection = Connections[i]
-		if existingConnection and existingConnection.Disconnect then
-			existingConnection:Disconnect()
-		end
-		table.remove(Connections, i)
-	end
-
+	if bypassNoiseConn then bypassNoiseConn:Disconnect(); bypassNoiseConn = nil end
 	if not value then return end
-
-	local function checkBypassNoiseTvStand(targetTvStand)
-		if not targetTvStand:IsA("Model") then return end
-		if targetTvStand.Name ~= "TV_Stand" then return end
-
-		local tvStandCurrentCFrame = targetTvStand:GetPivot()
-
-		if tvStandCurrentCFrame.Position.Y > -119 then
-			targetTvStand:PivotTo(CFrame.new(
-				tvStandCurrentCFrame.Position.X,
-				-120,
-				tvStandCurrentCFrame.Position.Z
-			))
+	local misc = workspace:FindFirstChild("Misc")
+	if not misc then return end
+	local function lowerStand(inst)
+		if inst:IsA("Model") and inst.Name == "TV_Stand" then
+			local pos = inst:GetPivot().Position
+			if pos.Y > -119 then inst:PivotTo(CFrame.new(pos.X, -120, pos.Z)) end
 		end
 	end
-
-	local bypassNoiseMiscFolder = workspace:FindFirstChild("Misc")
-	if not bypassNoiseMiscFolder then return end
-
-	local bypassNoiseMiscChildAddedConnection = bypassNoiseMiscFolder.ChildAdded:Connect(function(bypassNoiseNewChild)
-		checkBypassNoiseTvStand(bypassNoiseNewChild)
-	end)
-
-	Connections[#Connections + 1] = bypassNoiseMiscChildAddedConnection
-
-	for _, bypassNoiseMiscChild in ipairs(bypassNoiseMiscFolder:GetChildren()) do
-		checkBypassNoiseTvStand(bypassNoiseMiscChild)
-	end
+	for _, child in ipairs(misc:GetChildren()) do lowerStand(child) end
+	bypassNoiseConn = misc.DescendantAdded:Connect(lowerStand)
 end)
 
 Toggles.DroppedItemValue:OnChanged(function(DroppedItemValue)
@@ -4458,10 +4425,7 @@ Groupboxes.Halloween_Misc = Tabs.Halloween:AddLeftGroupbox("Exploits / Anti")
 	Tooltip = "By Indexell."
 }) 
 --]]
-Groupboxes.Halloween_Misc:AddToggle("SkipCutsenesHalloween", {
-	Text = "Skip Cutsenes", Default = false,
-	Tooltip = "Skip cutsenes."
-})
+Groupboxes.Halloween_Misc:AddToggle("SkipCutscenesHalloween", { Text = "Skip Cutscenes", Default = false, Tooltip = "Skip cutscenes." })
 Groupboxes.Halloween_Misc:AddToggle("RemoveFogHalloween", {
     Text = "Remove Extra Fog",
     Default = false,
@@ -4509,20 +4473,16 @@ Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(enabled)
 	end
 end)
 
-Toggles.SkipCutsenesHalloween:OnChanged(function(Value)
-    if Value then
-        task.spawn(function()
-            local Event = game:GetService("ReplicatedStorage").FloorReplicated.ClientRemote.SkipCutscene.Remote
-
-            while Toggles.SkipCutsenesHalloween.Value do
-                Event:FireServer(1, true)
-                Event:FireServer(2, true)
-
-
-                task.wait(0.5)
-            end
-        end)
-    end
+Toggles.SkipCutscenesHalloween:OnChanged(function(val)
+	if not val then return end
+	task.spawn(function()
+		local remote = Services.ReplicatedStorage.FloorReplicated.ClientRemote.SkipCutscene.Remote
+		while Toggles.SkipCutscenesHalloween.Value do
+			remote:FireServer(1, true)
+			remote:FireServer(2, true)
+			task.wait(0.5)
+		end
+	end)
 end)
 Toggles.RemoveFogHalloween:OnChanged(function(Value)
     if Value then
@@ -4600,80 +4560,50 @@ local InfCrucifixDropTable = {
 
 
 
-Toggles.InfCrucifix:OnChanged(function(Value)
-	print("i allive")
-	local InfCrucifixRaycastParams = RaycastParams.new()
-	InfCrucifixRaycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+-- InfCrucifix
+local infConn
+Toggles.InfCrucifix:OnChanged(function(value)
+	if infConn then infConn:Disconnect(); infConn = nil end
+	if not value then return end
 
-	local InfCrucifixConnection
-	InfCrucifixConnection = RunService.RenderStepped:Connect(function()
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local lastDrop = 0
+
+	infConn = RunService.RenderStepped:Connect(function()
 		if not Toggles.InfCrucifix.Value then
-			if InfCrucifixConnection then
-				InfCrucifixConnection:Disconnect()
-			end
+			if infConn then infConn:Disconnect(); infConn = nil end
 			return
 		end
+		local char = Services.Players.LocalPlayer.Character
+		local collision = char and char:FindFirstChild("CollisionPart")
+		if not (collision and collision:IsA("BasePart")) then return end
+		rayParams.FilterDescendantsInstances = { char }
 
-		local InfCrucifixCharacter = game.Players.LocalPlayer
-		if not InfCrucifixCharacter then
-			return
-		end
-
-		local InfCrucifixCollision = InfCrucifixCharacter:FindFirstChild("CollisionPart")
-		if not InfCrucifixCollision then
-			return
-		end
-
-		InfCrucifixRaycastParams.FilterDescendantsInstances = {InfCrucifixCharacter}
-
-		for _, InfCrucifixEntity in ipairs(Workspace:GetChildren()) do
-			local InfCrucifixMaxDistance = InfCrucifixDropTable[InfCrucifixEntity.Name]
-			if not InfCrucifixMaxDistance or not InfCrucifixEntity.PrimaryPart then
-				continue
-			end
-
-			InfCrucifixEntity.PrimaryPart.CanCollide = true
-			InfCrucifixEntity.PrimaryPart.CanQuery = true
-
-			local InfCrucifixOrigin = InfCrucifixCollision.Position
-			local InfCrucifixDirection = InfCrucifixEntity.PrimaryPart.Position - InfCrucifixOrigin
-			local InfCrucifixRayResult = Workspace:Raycast(InfCrucifixOrigin, InfCrucifixDirection, InfCrucifixRaycastParams)
-
-			if not InfCrucifixRayResult or not InfCrucifixRayResult.Instance:IsDescendantOf(InfCrucifixEntity) then
-				continue
-			end
-
-			local InfCrucifixDistance = (InfCrucifixCollision.Position - InfCrucifixEntity.PrimaryPart.Position).Magnitude
-			if InfCrucifixDistance >= InfCrucifixMaxDistance then
-				continue
-			end
-
-			local InfCrucifixTool = InfCrucifixCharacter:FindFirstChildOfClass("Tool")
-			if not InfCrucifixTool or InfCrucifixTool.Name ~= "Crucifix" then
-				continue
-			end
+		for _, entity in ipairs(workspace:GetChildren()) do
+			local maxDist = InfCrucifixDropTable[entity.Name]
+			if not (maxDist and entity:IsA("Model") and entity.PrimaryPart) then continue end
+			local origin = collision.Position
+			local hit = workspace:Raycast(origin, entity.PrimaryPart.Position - origin, rayParams)
+			if not (hit and hit.Instance:IsDescendantOf(entity)) then continue end
+			if (origin - entity.PrimaryPart.Position).Magnitude >= maxDist then continue end
+			local tool = char:FindFirstChildOfClass("Tool")
+			if not (tool and tool.Name == "Crucifix") then continue end
+			local now = os.clock()
+			if now - lastDrop < 0.6 then break end
+			lastDrop = now
 
 			task.spawn(function()
-				ReplicatedStorage.RemotesFolder.DropItem:FireServer(InfCrucifixTool)
+				local remotes = Services.ReplicatedStorage:FindFirstChild("RemotesFolder")
+				local drop = remotes and remotes:FindFirstChild("DropItem")
+				if drop and drop:IsA("RemoteEvent") then drop:FireServer(tool) end
 				task.wait(0.54)
-				print("hi")
-				local InfCrucifixDrops = Workspace:FindFirstChild("Drops")
-				if not InfCrucifixDrops then
-					return
-				end
-
-				local InfCrucifixDropped = InfCrucifixDrops:FindFirstChild("Crucifix")
-				if not InfCrucifixDropped then
-					return
-				end
-
-				local InfCrucifixPrompt = InfCrucifixDropped:FindFirstChildOfClass("ProximityPrompt")
-				if InfCrucifixPrompt then
-					fireproximityprompt(InfCrucifixPrompt)
-				end
+				local drops = workspace:FindFirstChild("Drops")
+				local item = drops and drops:FindFirstChild("Crucifix")
+				local prompt = item and item:FindFirstChildOfClass("ProximityPrompt")
+				if prompt and Functions.FirePrompt then Functions.FirePrompt(prompt) end
 			end)
-			print ("hi")
-			task.wait(0.6)
+			break
 		end
 	end)
 end)
@@ -5507,7 +5437,7 @@ Toggles.MiscESPToggle:OnChanged(function(Value)
 	for _, Object in Objects.Misc do
 		if Value then
 			local Label = Object.Name
-			if Object.Name == "StairwellLockpickDoor" or Object.Name == "StiarwellLockpickDoor" then
+			if Object.Name == "StairwellLockpickDoor" then
 				Label = "Garage Door"
 			elseif Object.Name == "StairwellFireAlarm" then
 				Label = "Fire Alarm"
@@ -6178,7 +6108,7 @@ Groupboxes.Floors_Farming:AddButton({
 	end,
 
 	Disabled = not Functions.CheckCompatability({"fireproximityprompt", "firesignal"}),
-	DisabledTooltip = Globals.ImcompatibleMessage
+	DisabledTooltip = Globals.IncompatibleMessage
 })
 Groupboxes.Floors_Farming:AddButton({
 	Text = "Copy Death Farm Loadstring",
@@ -6186,13 +6116,13 @@ Groupboxes.Floors_Farming:AddButton({
 	Tooltip = "Copies the death farm loadstring to your clipboard.",
 	Func = function()
 		toclipboard([==[
-			loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()
-		]==])
+					loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()
+	]==])
 		Library:Notify("Loadstring has been copied to your clipboard.")
 	end,
 
 	Disabled = not Functions.CheckCompatability({"fireproximityprompt", "firesignal"}),
-	DisabledTooltip = Globals.ImcompatibleMessage
+	DisabledTooltip = Globals.IncompatibleMessage
 })
 
 Toggles.KnobFarm:OnChanged(function(Value)
@@ -6237,8 +6167,8 @@ if Functions.CheckCompatability({"hookmetamethod", "newcclosure", "getnamecallme
 			if Self.Name == "Crouch" and Method == "FireServer" then
 				if Toggles.CrouchSpoof.Value or Toggles.PositionSpoof.Value then
 					Args[1] = true
+					Args[2] = true
 				end
-				Args[2] = true
 			end
 
 			if Self.Name == "ClutchHeartbeat" and Method == "FireServer" and Toggles.AutoHeartbeatMinigame.Value or Self.Name == "HideMonster" and Method == "FireServer" and Toggles.AutoHeartbeatMinigame.Value then
@@ -7808,9 +7738,10 @@ end)
 local PromptsToFire = {}
 local PromptCooldown = {}
 
-Functions.FirePrompt      = Abysall.Environment.fireproximityprompt
-Functions.ForceFirePrompt = Abysall.Environment.fireproximityprompt
-
+-- Prompts
+local envFire = Abysall and Abysall.Environment and Abysall.Environment.fireproximityprompt
+Functions.FirePrompt = envFire
+Functions.ForceFirePrompt = envFire
 if not Functions.FirePrompt then
 	Functions.FirePrompt = function(Prompt)
 		if not Prompt:IsA("ProximityPrompt") or PromptCooldown[Prompt] or table.find(PromptsToFire, Prompt) or not Camera then return end
@@ -8011,7 +7942,7 @@ Functions.TriggerPrompt = function(Prompt)
 	if Prompt.Name == "SinkPrompt" or Prompt.Parent.Name == "Faucet" then return end
 	if Prompt.Parent.Name == "PaperPlanePickup" or Prompt.Parent.Name == "PaperPlane" then return end
 	if Prompt.Name == "ManualOpenPrompt" or Prompt.Name == "EntryPrompt" then return end
-	if Prompt.Parent.Parent.Name == "ArchivesLargePrinter" then return end
+	if Prompt.Parent.Parent and Prompt.Parent.Parent.Name == "ArchivesLargePrinter" then return end
 	if Prompt.Name == "TrashcanPrompt" then return end
 	if Prompt.Parent.Name == "Keyboard" then return end
 	if Prompt.Name == "CartPrompt" or Prompt.Parent.Parent.Name == "ArchivesOfficeChair" then return end
@@ -8021,7 +7952,8 @@ Functions.TriggerPrompt = function(Prompt)
 
 
 	-- Stairwell
-	if Prompt.Parent.Parent.Parent.Parent.Name == "CandyVault" then return end
+	local vault = Prompt.Parent.Parent and Prompt.Parent.Parent.Parent and Prompt.Parent.Parent.Parent.Parent
+	if vault and vault.Name == "CandyVault" then return end
 	if Prompt.Parent.Name == "StairwellScrapper" then return end
 	if Prompt.Name == "PortraitDupePrompt" or Prompt.Parent.Name == "MirrorTool" then return end
 	if Prompt.Name == "LaptopPrompt" or Prompt.Parent.Name == "SecretLaptop" then return end
@@ -8328,10 +8260,7 @@ Library:OnUnload(function()
 	local Vignette = Globals.MainUI:FindFirstChild("HideVignette") or Globals.MainUI.MainFrame:FindFirstChild("HideVignette")
 	if Vignette then Vignette.Image = "rbxassetid://6100076320" end
 
-	local ModuleRestores = {
-		Screech = "Screech", Glitch = "Glitch", Shade = "Shade",
-		SpiderJumpscare = "SpiderJumpscare", A90 = "A90", Dread = "Dread", Void = "Void"
-	}
+	local ModuleRestores = { Screech = "Screech", Glitch = "Glitch", GlitchScreech = "GlitchScreech", Shade = "Shade", SpiderJumpscare = "SpiderJumpscare", A90 = "A90", Dread = "Dread", Void = "Void" }
 	for Key, OriginalName in ModuleRestores do
 		if Modules[Key] then Modules[Key].Name = OriginalName end
 	end
