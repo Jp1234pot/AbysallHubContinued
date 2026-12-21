@@ -4078,11 +4078,19 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 
 	task.spawn(function()
 		-- DontGroup
-		local CurrentRooms = workspace:FindFirstChild("CurrentRooms")
+		local CurrentRooms
 		local LocalPlayer = Services.Players.LocalPlayer
 
-		while CurrentRooms and Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken
-			and CurrentRooms == workspace:FindFirstChild("CurrentRooms") do
+		while Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken do
+			local LatestCurrentRooms = workspace:FindFirstChild("CurrentRooms")
+			if LatestCurrentRooms ~= CurrentRooms then
+				CurrentRooms = LatestCurrentRooms
+			end
+			if not CurrentRooms then
+				task.wait(0.2)
+				continue
+			end
+
 			local StairwellModels = {}
 
 			for _, Room in ipairs(CurrentRooms:GetChildren()) do
