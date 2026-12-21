@@ -1192,19 +1192,47 @@ Functions.BlacklistESP = function(Object)
 	table.insert(ESPBlacklist, Object)
 end
 
-Functions.GetDoorNumber = function(Object)
-	local DoorNumber = tonumber(Object.Parent.Name) or tonumber(Object.Parent.Parent.Name)
-	if DoorNumber then
-		DoorNumber = DoorNumber + 1
-	end
-	if Floor == "Mines" then
-		DoorNumber = DoorNumber + 100
-	end
-	if Floor == "Backdoor" then
-		DoorNumber = DoorNumber - 50
-	end
+local function ResolveDoorNumber(Object, CurrentFloor)
+	if typeof(Object) ~= "Instance" then return nil end
+	local Parent = Object.Parent
+	local Grandparent = Parent and Parent.Parent
+	local Number = (Parent and tonumber(Parent.Name)) or (Grandparent and tonumber(Grandparent.Name))
+	if not Number then return nil end
+	if CurrentFloor == "Mines" then return Number + 100 end
+	if CurrentFloor == "Backdoor" then return Number - 50 end
+	return Number + 1
+end
 
-	return tostring(DoorNumber)
+local function FormatDoorEspLabel(Object, CurrentFloor)
+	local Number = ResolveDoorNumber(Object, CurrentFloor)
+	if not Number then return nil end
+	return "Door " .. tostring(Number)
+end
+
+local function ApplyDoorEsp(Object, CurrentFloor, Color, AddFunction, RemoveFunction)
+	local Label = FormatDoorEspLabel(Object, CurrentFloor)
+	if not Label then
+		if RemoveFunction then RemoveFunction(Object) end
+		return
+	end
+	if AddFunction then
+		AddFunction({ Object = Object, Text = Label, Color = Color }, true)
+	end
+end
+
+local function SyncDoorEspList(List, Enabled, CurrentFloor, Color, AddFunction, RemoveFunction)
+	for _, Object in ipairs(List) do
+		if Enabled then
+			ApplyDoorEsp(Object, CurrentFloor, Color, AddFunction, RemoveFunction)
+		elseif RemoveFunction then
+			RemoveFunction(Object)
+		end
+	end
+end
+
+Functions.GetDoorNumber = function(Object)
+	local Number = ResolveDoorNumber(Object, Floor)
+	return Number and tostring(Number) or nil
 end
 
 Functions.GetLibraryCode = function()
@@ -5357,10 +5385,7 @@ local NodeEntities = {
 }
 
 Toggles.DoorESPToggle:OnChanged(function(Value)
-	for _, Object in Objects.Doors do
-		if Value then Functions.AddESP({ Object = Object, Text = "Door " .. Functions.GetDoorNumber(Object), Color = Options.DoorESPColor.Value }, true)
-		else Functions.RemoveESP(Object) end
-	end
+	SyncDoorEspList(Objects.Doors, Value, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP)
 end)
 Options.DoorESPColor:OnChanged(function(Value)
 	for _, Object in Objects.Doors do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
@@ -6799,11 +6824,10 @@ Functions.HandleCharacter = function(NewCharacter)
 		end
 
 		local MainFrame = Globals.MainUI:FindFirstChild("MainFrame")
-		if MainFrame then
-			local Effects = MainFrame.Healthbar:FindFirstChild("Effects")
-			if Effects and Effects:FindFirstChild("Crouching") then
-				Effects.Crouching.Visible = Functions.IsCrouching()
-			end
+		local Effects = GetEffectsFromFrame(MainFrame)
+		local CrouchingEffect = Effects and Effects:FindFirstChild("Crouching")
+		if CrouchingEffect and CrouchingEffect:IsA("GuiObject") then
+			CrouchingEffect.Visible = Functions.IsCrouching()
 		end
 
 		if (Toggles.CrouchSpoof.Value or Toggles.PositionSpoof.Value) and RemotesFolder:FindFirstChild("Crouch") then
@@ -7212,7 +7236,7 @@ Functions.HandleObject = function(Object)
 				W.Part0 = HP W.Part1 = DoorPart W.Enabled = true
 			end
 			table.insert(Objects.Doors, HighlightModel)
-			if Toggles.DoorESPToggle.Value then Functions.AddESP({ Object = HighlightModel, Text = "Door " .. Functions.GetDoorNumber(Object), Color = Options.DoorESPColor.Value }, true) end
+			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		else
 			local Root = Object:WaitForChild("Door", 9e9)
 			local HP = Instance.new("Part", Object)
@@ -7227,7 +7251,7 @@ Functions.HandleObject = function(Object)
 			W.Part0 = HP W.Part1 = Root W.Enabled = true
 			Instance.new("Humanoid", Object).Name = "HighlightHumanoid"
 			table.insert(Objects.Doors, HP)
-			if Toggles.DoorESPToggle.Value then Functions.AddESP({ Object = HP, Text = "Door " .. Functions.GetDoorNumber(Object), Color = Options.DoorESPColor.Value }, true) end
+			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HP, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		end
 
 		local LastDoorFire = tick()
@@ -8050,7 +8074,7 @@ local function IsHidingSpotPrompt(Prompt)
 end
 
 Functions.TriggerPrompt = function(Prompt)
-	if not Prompt or not Prompt.Parent then return end
+	if IsExcludedPrompt(Prompt) then return end
 	if Character:GetAttribute("Hiding") == true then return end
 	local HidingSpot = GetHidingSpotModel(Prompt)
 	if HidingSpot and Prompt.Name ~= "InteractPrompt" then return end
@@ -8131,40 +8155,13 @@ Functions.TriggerPrompt = function(Prompt)
 		if BPack and BPack:GetAttribute("Durability") >= BPack:GetAttribute("DurabilityMax") then return end
 	end
 
-	if Prompt.Name == "HerbPrompt" then
-		local Effects = Globals.MainUI.MainFrame.Healthbar:FindFirstChild("Effects")
-		if Effects and Effects.HerbGreenEffect.Visible then return end
-	end
+	if Prompt.Name == "HerbPrompt" and IsHerbEffectActive() then return end
 
 	if (Prompt.Parent.Name == "LibraryHintPaper" or Prompt.Parent.Name == "PickupItem") and (Functions.HasItem("LibraryHintPaper") or Functions.HasItem("LibraryHintPaperHard")) then return end
 	if Prompt.Parent.Name == "AlarmClock" and Functions.HasItem("AlarmClock") then return end
 	if Prompt.Parent.Name == "KeyObtainFake" or Prompt.Parent.Name == "TithingPlate" then return end
 	if Prompt.Parent.Name == "StarBottle" then return end
-    -- archives
-	if Prompt.parent.Name == "ArchivesStorageBox" then return end
-	if Prompt.Parent.Name == "Briefcase" then return end
-	if Prompt.Name == "SinkPrompt" or Prompt.Parent.Name == "Faucet" then return end
 	if Prompt.Parent.Name == "PaperPlanePickup" or Prompt.Parent.Name == "PaperPlane" then return end
-	if Prompt.Name == "ManualOpenPrompt" or Prompt.Name == "EntryPrompt" then return end
-	if Prompt.Parent.Parent and Prompt.Parent.Parent.Name == "ArchivesLargePrinter" then return end
-	if Prompt.Name == "TrashcanPrompt" then return end
-	if Prompt.Parent.Name == "Keyboard" then return end
-	if Prompt.Name == "CartPrompt" or Prompt.Parent.Parent.Name == "ArchivesOfficeChair" then return end
-	if Prompt.Parent.Name == "ArchivesTerminal" then return end
-	if Prompt.Name == "VendorPrompt" then return end
-    if Prompt.Parent.Name == "SeatPart" or Prompt.Name == "SeatPrompt" then return end
-
-
-	-- Stairwell
-	local vault = Prompt.Parent.Parent and Prompt.Parent.Parent.Parent and Prompt.Parent.Parent.Parent.Parent
-	if vault and vault.Name == "CandyVault" then return end
-	if Prompt.Parent.Name == "StairwellScrapper" then return end
-	if Prompt.Name == "PortraitDupePrompt" or Prompt.Parent.Name == "MirrorTool" then return end
-	if Prompt.Name == "LaptopPrompt" or Prompt.Parent.Name == "SecretLaptop" then return end
-	if Prompt.Parent.Name == "StairwellFireAlarm" or Prompt.Parent.Parent.Name == "StairwellFireAlarm" then return end
-	if Prompt.Parent.name == "CobblerFriendly" then return end
-	if Prompt.Parent.Name == "StairwellTerminal" then return end
-	if Prompt.Parent.Parent.Name == "MeldChord" then return end
 
 	Functions.FirePrompt(Prompt)
 	TriggerDebounce = true
