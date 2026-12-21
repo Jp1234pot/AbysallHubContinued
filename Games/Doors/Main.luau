@@ -2319,6 +2319,8 @@ local AutoHotelEntityPause = false
 local AutoHotelRoomProcessTime = 0.5
 local autoHotelProcessConn
 local AutoHotelProcessedRooms = {}
+local AutoHotelProcessingRooms = {}
+local AutoHotelRoomsConnection
 
 local AutoHotelEntityNames = {
 	["RushMoving"] = true,
@@ -2409,31 +2411,42 @@ end
 
 local function AutoHotelHandleKey(AutoHotelRoomNum)
 	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
-	if not AutoHotelCurrentRooms then return false end
-
-	local AutoHotelRoom = AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum))
+	local AutoHotelRoom = AutoHotelCurrentRooms and AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum))
 	if not AutoHotelRoom then return false end
 
 	local AutoHotelDoor = AutoHotelRoom:FindFirstChild("Door")
-	if not AutoHotelDoor or not AutoHotelDoor:FindFirstChild("Lock") then
-		return false
-	end
+	if not AutoHotelDoor or not AutoHotelDoor:IsA("Model") then return false end
+	local AutoHotelLock = AutoHotelDoor:FindFirstChild("Lock")
+	if not AutoHotelLock then return true end
 
 	local AutoHotelKeyObtain = AutoHotelFindKeyObtain(AutoHotelRoom)
 	if not AutoHotelKeyObtain then return false end
 
-	local AutoHotelStart = tick()
-	while tick() - AutoHotelStart < 12 do
-		if LocalPlayer.Backpack:FindFirstChild("Key") or (Character and Character:FindFirstChild("Key")) then
+	local AutoHotelDeadline = os.clock() + 12
+	while Toggles.AutoHotel.Value and os.clock() < AutoHotelDeadline do
+		if AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum)) ~= AutoHotelRoom
+			or AutoHotelRoom.Parent ~= AutoHotelCurrentRooms
+			or AutoHotelRoom:FindFirstChild("Door") ~= AutoHotelDoor
+			or not AutoHotelLock:IsDescendantOf(AutoHotelDoor)
+			or not AutoHotelKeyObtain:IsDescendantOf(AutoHotelRoom) then
+			return false
+		end
+
+		local AutoHotelBackpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+		local AutoHotelCharacter = LocalPlayer.Character
+		if (AutoHotelBackpack and AutoHotelBackpack:FindFirstChild("Key"))
+			or (AutoHotelCharacter and AutoHotelCharacter:FindFirstChild("Key")) then
 			return true
 		end
 
-		if Character then
-			Character:PivotTo(AutoHotelKeyObtain:GetPivot())
+		if AutoHotelCharacter and AutoHotelCharacter.Parent then
+			AutoHotelCharacter:PivotTo(AutoHotelKeyObtain:GetPivot())
 		end
 
 		for _, AutoHotelDesc in ipairs(AutoHotelKeyObtain:GetDescendants()) do
-			if AutoHotelDesc:IsA("ProximityPrompt") then
+			if AutoHotelDesc:IsA("ProximityPrompt")
+				and AutoHotelDesc:IsDescendantOf(AutoHotelKeyObtain)
+				and AutoHotelDesc.Enabled then
 				fireproximityprompt(AutoHotelDesc)
 			end
 		end
@@ -2444,11 +2457,15 @@ local function AutoHotelHandleKey(AutoHotelRoomNum)
 end
 
 local function AutoHotelProcessRoom(AutoHotelRoomNum)
-	if AutoHotelProcessedRooms[AutoHotelRoomNum] then
-		return
-	end
+	if AutoHotelProcessedRooms[AutoHotelRoomNum] or AutoHotelProcessingRooms[AutoHotelRoomNum] then return end
+	AutoHotelProcessingRooms[AutoHotelRoomNum] = true
 	task.wait(AutoHotelRoomProcessTime)
-	AutoHotelProcessedRooms[AutoHotelRoomNum] = true
+	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
+	local AutoHotelRoom = AutoHotelCurrentRooms and AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum))
+	if Toggles.AutoHotel.Value and AutoHotelRoom and AutoHotelRoom.Parent == AutoHotelCurrentRooms then
+		AutoHotelProcessedRooms[AutoHotelRoomNum] = true
+	end
+	AutoHotelProcessingRooms[AutoHotelRoomNum] = nil
 end
 
 local function AutoHotelRunLibrary()
@@ -2640,9 +2657,14 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 		task.cancel(AutoHotelSeekConnection)
 		AutoHotelSeekConnection = nil
 	end
+	if AutoHotelRoomsConnection then
+		AutoHotelRoomsConnection:Disconnect()
+		AutoHotelRoomsConnection = nil
+	end
 
 	AutoHotelEntityPause = false
 	table.clear(AutoHotelProcessedRooms)
+	table.clear(AutoHotelProcessingRooms)
 
 	if not AutoHotelEnabled then return end
 
@@ -2657,11 +2679,9 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 
 	local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
 	if AutoHotelCurrentRooms then
-		AutoHotelCurrentRooms.ChildAdded:Connect(function(AutoHotelChild)
+		AutoHotelRoomsConnection = AutoHotelCurrentRooms.ChildAdded:Connect(function(AutoHotelChild)
 			local AutoHotelNum = tonumber(AutoHotelChild.Name)
-			if AutoHotelNum then
-				AutoHotelProcessRoom(AutoHotelNum)
-			end
+			if AutoHotelNum then AutoHotelProcessRoom(AutoHotelNum) end
 		end)
 	end
 
@@ -2700,9 +2720,16 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 					task.wait(0.4)
 				else
 					AutoHotelProcessRoom(AutoHotelRoomNum)
-					AutoHotelHandleKey(AutoHotelRoomNum)
-					if Character and not AutoHotelEntityPause then
-						Character:PivotTo(AutoHotelDoor:GetPivot() * CFrame.new(0, -1, 0))
+					local AutoHotelKeyReady = AutoHotelHandleKey(AutoHotelRoomNum)
+					local AutoHotelCurrentRoomsNow = workspace:FindFirstChild("CurrentRooms")
+					local AutoHotelRoomNow = AutoHotelCurrentRoomsNow and AutoHotelCurrentRoomsNow:FindFirstChild(tostring(AutoHotelRoomNum))
+					local AutoHotelDoorNow = AutoHotelRoomNow and AutoHotelRoomNow:FindFirstChild("Door")
+					if AutoHotelKeyReady and Toggles.AutoHotel.Value and not AutoHotelEntityPause
+						and AutoHotelDoorNow == AutoHotelDoor and AutoHotelDoorNow.Parent == AutoHotelRoomNow then
+						local AutoHotelCharacterNow = LocalPlayer.Character
+						if AutoHotelCharacterNow and AutoHotelCharacterNow.Parent then
+							AutoHotelCharacterNow:PivotTo(AutoHotelDoorNow:GetPivot() * CFrame.new(0, -1, 0))
+						end
 					end
 				end
 			end
