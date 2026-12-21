@@ -1205,7 +1205,7 @@ local function GetHerbEffects()
 	local Bar = GetMainHealthbar(MainFrame)
 	if not Bar then return nil end
 	local Effects = Bar:FindFirstChild("Effects")
-	return Effects and Effects:IsA("GuiObject") and Effects or nil
+	return typeof(Effects) == "Instance" and Effects or nil
 end
 
 local function IsHerbEffectActive()
@@ -1218,7 +1218,7 @@ local function GetEffectsFromFrame(MainFrame)
 	local Bar = GetMainHealthbar(MainFrame)
 	if not Bar then return nil end
 	local Effects = Bar:FindFirstChild("Effects")
-	return Effects and Effects:IsA("GuiObject") and Effects or nil
+	return typeof(Effects) == "Instance" and Effects or nil
 end
 
 local function ResolveDoorNumber(Object, CurrentFloor)
