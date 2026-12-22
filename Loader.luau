@@ -1,10 +1,6 @@
 if Abysall then
     return 
 end
-getgenv().Abysall = {
-    Legit = true
-}
-
 local GameList = {
   [2440500124] = "Doors"
 }
@@ -18,6 +14,12 @@ local function LoadRemote(URL, ...)
   local Ran, Result = pcall(Chunk, ...)
   assert(Ran, tostring(Result))
   return Result
+end
+
+local CurrentGame = GameList[game.GameId]
+if CurrentGame then
+    LoadRemote(BaseUrl .. "Games/" .. CurrentGame .. "/Loader.luau")
+    return
 end
 
 getgenv().Abysall = {
@@ -71,9 +73,4 @@ end
 Abysall.Interface = LoadRemote(BaseUrl .. "Components/Interface.luau")
 Abysall.Analytics = LoadRemote(BaseUrl .. "Components/Analytics.luau")
 
-local CurrentGame = GameList[game.GameId]
-if CurrentGame then
-    LoadRemote(BaseUrl .. "Games/" .. CurrentGame .. "/Loader.luau")
-else
-    LoadRemote(BaseUrl .. "Games/Universal/Loader.luau")
-end
+LoadRemote(BaseUrl .. "Games/Universal/Loader.luau")
