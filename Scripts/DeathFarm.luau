@@ -13,7 +13,7 @@ local Services = setmetatable({}, {
 
 local QueueTeleport = queue_on_teleport or queueonteleport
 local TeleportCode = [==[
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()
+	loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()
 ]==]
 
 local LocalPlayer = Services.Players.LocalPlayer
@@ -31,7 +31,7 @@ end
 
 if game.PlaceId == 6516141723 then
 	SendCaption("Joining a run...")
-	QueueTeleport(TeleportCode)
+	if QueueTeleport then QueueTeleport(TeleportCode) end
 	RemotesFolder.CreateElevator:FireServer({
 		Mods = {},
 		Settings = {},
@@ -54,7 +54,7 @@ if GameData and GameData.Floor.Value ~= "Hotel" then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()]=])
+		if QueueTeleport then QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()]=]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
@@ -82,7 +82,7 @@ if game.PlaceId ~= 6839171747 then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()]=])
+		if QueueTeleport then QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()]=]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
@@ -100,7 +100,7 @@ end
 
 if #CurrentRooms:GetChildren() > 1 or LocalPlayer.Character then
 	SendCaption("Run has already started, joining a new run for best experience...")
-	QueueTeleport(TeleportCode)
+	if QueueTeleport then QueueTeleport(TeleportCode) end
 	RemotesFolder.PlayAgain:FireServer()
 	return
 end
@@ -180,4 +180,4 @@ LocalPlayer:GetAttributeChangedSignal("Alive"):Wait()
 SendCaption("Player has died, joining a new run...")
 
 RemotesFolder.PlayAgain:FireServer()
-QueueTeleport(TeleportCode)
+if QueueTeleport then QueueTeleport(TeleportCode) end
