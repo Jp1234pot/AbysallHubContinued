@@ -56,10 +56,24 @@ local Connections = {}
 local Functions = {}
 
 local LocalPlayer = Services.Players.LocalPlayer
-local RemotesFolder = Services.ReplicatedStorage:WaitForChild("RemotesFolder")
+if not LocalPlayer then
+	warn("[Abysall Hub] Doors lobby stopped: LocalPlayer is unavailable.")
+	return
+end
 
-while not LocalPlayer.Character do
-    task.wait()
+local RemotesFolder = Services.ReplicatedStorage:WaitForChild("RemotesFolder", 30)
+if not RemotesFolder then
+	warn("[Abysall Hub] Doors lobby stopped: RemotesFolder did not load.")
+	return
+end
+
+local CharacterDeadline = os.clock() + 30
+while not LocalPlayer.Character and os.clock() < CharacterDeadline do
+	task.wait(0.1)
+end
+if not LocalPlayer.Character then
+	warn("[Abysall Hub] Doors lobby stopped: character did not spawn.")
+	return
 end
 task.wait(1)
 
