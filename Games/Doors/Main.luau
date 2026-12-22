@@ -7,14 +7,8 @@ local LoadStart = tick()
 
 
 if shared.Hastelepasta then
-    return 
+    return
 end
-
-getgenv().Abysall = {
-    Legit = true,
-    LoadRemote = LoadRemote
-}
-
 
 local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/"
 local function LoadRemote(URL, ...)
@@ -27,6 +21,10 @@ local function LoadRemote(URL, ...)
     return Result
 end
 
+getgenv().Abysall = {
+    Legit = true,
+    LoadRemote = LoadRemote
+}
 
 LoadRemote(BaseUrl .. "Components/Status.luau", BaseUrl .. "Games/Doors/Main.luau")
 
@@ -38,7 +36,8 @@ getgenv().Abysall = {
     Environment = LoadRemote(BaseUrl .. "Components/Environment.luau"),
     ESPLibrary = LoadRemote(BaseUrl .. "Components/ESP.luau"),
     ["16Notice"] = LoadRemote(BaseUrl .. "Components/16Notice.luau"),
-    Legit = true
+    Legit = true,
+    LoadRemote = LoadRemote
 }
 
 shared.Hastelepasta = true
