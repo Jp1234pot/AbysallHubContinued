@@ -890,7 +890,20 @@ if not StartupReady then
 		for _, ObjectArray in ObjectArrays do table.clear(ObjectArray) end
 	end)
 
-	getgenv().Abysall = nil
+	SafeUnloadStep(function()
+		if Library and type(Library.Unload) == "function" then
+			Library:Unload()
+		end
+	end)
+	SafeUnloadStep(function()
+		local ESPLibrary = Abysall and Abysall.ESPLibrary
+		if ESPLibrary and type(ESPLibrary.Unload) == "function" then
+			ESPLibrary:Unload()
+		end
+	end)
+	if getgenv().Abysall == Abysall then
+		getgenv().Abysall = nil
+	end
 	return
 end
 
