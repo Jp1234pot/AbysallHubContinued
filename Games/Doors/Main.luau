@@ -6732,6 +6732,17 @@ local CharacterOldConnectionKeys = {
 	"FootstepHandler"
 }
 
+local CharacterHandleGeneration = 0
+local function DisconnectOldCharacterConnections()
+	for _, Key in CharacterOldConnectionKeys do
+		local Connection = Connections[Key]
+		if Connection then
+			pcall(function() Connection:Disconnect() end)
+			Connections[Key] = nil
+		end
+	end
+end
+
 Globals.IsTyping = false
 Connections.TextBoxConnection1 = Services.UserInputService.TextBoxFocused:Connect(function()
 	Globals.IsTyping = true
@@ -6742,44 +6753,40 @@ end)
 
 Functions.HandleCharacter = function(NewCharacter)
 	if Unloading or not NewCharacter or NewCharacter ~= LocalPlayer.Character then return end
+	CharacterHandleGeneration += 1
+	local Generation = CharacterHandleGeneration
+	DisconnectOldCharacterConnections()
 
-	for _, Key in CharacterOldConnectionKeys do
-		if Connections[Key] then
-			Connections[Key]:Disconnect()
-			Connections[Key] = nil
-		end
-	end
-
-	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not LocalPlayer.PlayerGui:FindFirstChild("MainUI") do
+	while not Unloading and Generation == CharacterHandleGeneration and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not LocalPlayer.PlayerGui:FindFirstChild("MainUI") do
 		task.wait()
 	end
-	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
+	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
 
 	Character = NewCharacter
 	Humanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
-	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Humanoid do
+	while not Unloading and Generation == CharacterHandleGeneration and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Humanoid do
 		task.wait()
 		Humanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
 	end
-	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Humanoid then return end
+	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Humanoid then return end
 
 	RootPart = NewCharacter:FindFirstChild("HumanoidRootPart")
-	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not RootPart do
+	while not Unloading and Generation == CharacterHandleGeneration and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not RootPart do
 		task.wait()
 		RootPart = NewCharacter:FindFirstChild("HumanoidRootPart")
 	end
-	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not RootPart then return end
+	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not RootPart then return end
 	Camera = Services.Workspace.CurrentCamera
 
 	Globals.OldCamera = Camera
 	Globals.MainUI = LocalPlayer.PlayerGui.MainUI
 
 	Collision = NewCharacter:FindFirstChild("Collision")
-	while not Unloading and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Collision do
+	while not Unloading and Generation == CharacterHandleGeneration and NewCharacter == LocalPlayer.Character and NewCharacter.Parent and not Collision do
 		task.wait()
 		Collision = NewCharacter:FindFirstChild("Collision")
 	end
-	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Collision then return end
+	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not Collision then return end
 	CollisionPart = NewCharacter:FindFirstChild("CollisionPart") or Collision
 	CollisionClone = Collision:Clone()
 	CollisionClone.Parent = NewCharacter
@@ -9064,10 +9071,8 @@ end
 
 Connections.LocalCharacterAdded = LocalPlayer.CharacterAdded:Connect(function(NewCharacter)
 	if Unloading then return end
-	if Connections.MainHandler then
-		Connections.MainHandler:Disconnect()
-		Connections.MainHandler = nil
-	end
+	CharacterHandleGeneration += 1
+	DisconnectOldCharacterConnections()
 	task.wait(0.5)
 	if Unloading or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
 	Functions.HandleCharacter(NewCharacter)
