@@ -7713,6 +7713,7 @@ Functions.HandleObject = function(Object)
 				table.insert(Objects.SeekBridges, NewBridge)
 			end
 			task.wait()
+			if not IsCurrentObjectWork() then break end
 		end
     elseif Name == "MinecartRig" then
         Globals.Minecart = Object
@@ -7882,6 +7883,7 @@ Functions.HandleObject = function(Object)
 						if Part:IsA("BasePart") then
 							Abysall.Environment.firetouchinterest(RootPart, Part, 0)
 							task.wait()
+							if not IsCurrentObjectWork() or not Part.Parent then return end
 							Abysall.Environment.firetouchinterest(RootPart, Part, 1)
 						end
 					end
