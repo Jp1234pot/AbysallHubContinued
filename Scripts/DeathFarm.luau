@@ -268,19 +268,38 @@ end
 DoorLock.CanCollide = false
 FirePrompt(Door:FindFirstChild("UnlockPrompt", true))
 
-while not CurrentRooms:FindFirstChild("2") do
-	task.wait()
+local RoomDeadline = os.clock() + 90
+while not CurrentRooms:FindFirstChild("2") and os.clock() < RoomDeadline do
+	task.wait(0.25)
+end
+if not CurrentRooms:FindFirstChild("2") then
+	warn("[Abysall Hub] DeathFarm stopped: room 2 did not load.")
+	return
 end
 
-if replicatesignal then
-	replicatesignal(LocalPlayer.Kill)
-else
+local Died = false
+if type(replicatesignal) == "function" and LocalPlayer.Kill then
+	Died = pcall(replicatesignal, LocalPlayer.Kill)
+end
+if not Died then
 	SendCaption("Please wait around 20 seconds to die")
-	RemotesFolder.Underwater:FireServer(true)
+	local Underwater = RemotesFolder:FindFirstChild("Underwater")
+	if not Underwater then
+		warn("[Abysall Hub] DeathFarm stopped: death remote is unavailable.")
+		return
+	end
+	Underwater:FireServer(true)
 end
 
-LocalPlayer:GetAttributeChangedSignal("Alive"):Wait()
-SendCaption("Player has died, joining a new run...")
+local DeathDeadline = os.clock() + 120
+while LocalPlayer:GetAttribute("Alive") ~= false and os.clock() < DeathDeadline do
+	task.wait(0.25)
+end
+if LocalPlayer:GetAttribute("Alive") ~= false then
+	warn("[Abysall Hub] DeathFarm stopped: death was not detected.")
+	return
+end
 
+SendCaption("Player has died, joining a new run...")
 RemotesFolder.PlayAgain:FireServer()
-if QueueTeleport then QueueTeleport(TeleportCode) end
+QueueRun()
