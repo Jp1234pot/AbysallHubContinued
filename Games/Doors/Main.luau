@@ -1251,7 +1251,8 @@ Functions.RemoveESP = function(Object)
 		local Pos = table.find(Connections, Conn)
 		if Pos then table.remove(Connections, Pos) end
 	end
-	Abysall.ESPLibrary:RemoveESP(Object)
+	local Library = Abysall and Abysall.ESPLibrary
+	if Library then pcall(function() Library:RemoveESP(Object) end) end
 end
 
 Functions.BlacklistESP = function(Object)
@@ -6903,13 +6904,19 @@ Functions.HandleCharacter = function(NewCharacter)
 		Globals.OldOxygen = NewOxy
 	end)
 
+	local AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
+	Globals.AutoReviveGeneration = AutoReviveGeneration
 	Connections.AutoReviveHandler = LocalPlayer:GetAttributeChangedSignal("Alive"):Connect(function()
+		if Unloading or Globals.AutoReviveGeneration ~= AutoReviveGeneration then return end
 		if LocalPlayer:GetAttribute("Alive") == false and Toggles.AutoRevive.Value then
 			if Floor == "Fools" or Floor == "OldHotel" then
-				while LocalPlayer:GetAttribute("Alive") ~= true do
-					RemotesFolder.Revive:FireServer()
-					task.wait(0.5)
-				end
+				task.spawn(function()
+					while not Unloading and Globals.AutoReviveGeneration == AutoReviveGeneration
+						and LocalPlayer:GetAttribute("Alive") ~= true and Toggles.AutoRevive.Value do
+						RemotesFolder.Revive:FireServer()
+						task.wait(0.5)
+					end
+				end)
 			end
 		end
 	end)
@@ -7385,8 +7392,15 @@ Functions.HandleHidingTransparency = function(Model)
 	end
 end
 
+local ObjectQueueGeneration = 0
+
 Functions.HandleObject = function(Object)
-	if Unloading or typeof(Object) ~= "Instance" or not Object:IsDescendantOf(Services.Workspace) then return end
+	local Generation = ObjectQueueGeneration
+	local function IsCurrentObjectWork()
+		return not Unloading and Generation == ObjectQueueGeneration
+			and typeof(Object) == "Instance" and Object:IsDescendantOf(Services.Workspace)
+	end
+	if not IsCurrentObjectWork() then return end
 	for _, Room in CurrentRooms:GetChildren() do
 		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
 		if Object:IsDescendantOf(Room) then
@@ -7410,7 +7424,7 @@ Functions.HandleObject = function(Object)
 	if Name == "KeyObtain" then
 		task.spawn(function()
 			task.wait(0.5)
-			if Object.Parent then
+			if IsCurrentObjectWork() and Object.Parent then
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Door Key", Color = Options.ObjectiveESPColor.Value }, true) end
 				table.insert(Objects.Objectives, Object)
 			end
@@ -7418,7 +7432,7 @@ Functions.HandleObject = function(Object)
 	elseif Name == "ElectricalKeyObtain" then
 		task.spawn(function()
 			task.wait(0.5)
-			if Object.Parent then
+			if IsCurrentObjectWork() and Object.Parent then
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Electrical Key", Color = Options.ObjectiveESPColor.Value }, true) end
 				table.insert(Objects.Objectives, Object)
 			end
@@ -7426,10 +7440,12 @@ Functions.HandleObject = function(Object)
 	elseif Name == "TimerLever" then
 		task.spawn(function()
 			task.wait(0.5)
-			if Object.Parent then
+			if IsCurrentObjectWork() and Object.Parent then
 				Object:SetAttribute("AddTime", Object.TakeTimer.TextLabel.Text == "01:00" and 60 or 30)
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Time Lever [+" .. Object:GetAttribute("AddTime") .. "s]", Color = Options.ObjectiveESPColor.Value }, true) end
-				Object:WaitForChild("Main").SoundToPlay.Played:Once(function()
+				local Main = Object:WaitForChild("Main", 5)
+				if not IsCurrentObjectWork() or not Main then return end
+				Main.SoundToPlay.Played:Once(function()
 					Functions.RemoveESP(Object)
 					Functions.BlacklistESP(Object)
 				end)
@@ -7517,9 +7533,11 @@ Functions.HandleObject = function(Object)
 	elseif Name == "MinesGenerator" then
 		task.spawn(function()
 			task.wait(0.75)
-			if Object.Parent then
+			if IsCurrentObjectWork() and Object.Parent then
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Generator", Color = Options.ObjectiveESPColor.Value }, true) end
-				Object:WaitForChild("Lever").Sound.Played:Once(function()
+				local Lever = Object:WaitForChild("Lever", 5)
+				if not IsCurrentObjectWork() or not Lever then return end
+				Lever.Sound.Played:Once(function()
 					Functions.RemoveESP(Object)
 					Functions.BlacklistESP(Object)
 				end)
@@ -7661,7 +7679,9 @@ Functions.HandleObject = function(Object)
 		end
 
 		task.spawn(function()
-			while task.wait() do
+			while IsCurrentObjectWork() do
+				task.wait()
+				if not IsCurrentObjectWork() then break end
 				local Light = table.remove(ObjectsToHighlight, 1)
 				if Light then CreateSeekNode(Light) end
 			end
@@ -7856,8 +7876,9 @@ Functions.HandleObject = function(Object)
 	elseif Name == "TriggerEventCollision" and Functions.CheckCompatability({"firetouchinterest"}) then
 		if (Floor == "Fools" or Floor == "OldHotel") and Toggles.RemoveSeekTrigger.Value then
 			task.spawn(function()
-				while Object:IsDescendantOf(game) do
+				while IsCurrentObjectWork() and Object:IsDescendantOf(game) do
 					for _, Part in Object:GetChildren() do
+						if not IsCurrentObjectWork() then return end
 						if Part:IsA("BasePart") then
 							Abysall.Environment.firetouchinterest(RootPart, Part, 0)
 							task.wait()
@@ -7973,19 +7994,21 @@ Functions.HandleObject = function(Object)
 				for _, Part in Object:GetDescendants() do
 					if Part:IsA("BasePart") then
 						task.spawn(function()
-							if Abysall.Environment.isnetworkowner(Part) then
+							if IsCurrentObjectWork() and Abysall.Environment.isnetworkowner(Part) then
 								Part.Position = Vector3.new(-49999, -49999, -49999)
 							end
 						end)
 					end
 				end
 			elseif Floor == "OldHotel" or Floor == "Fools" then
-				CurrentRooms.ChildAdded:Wait()
+				local InitialRoomCount = #CurrentRooms:GetChildren()
+				while IsCurrentObjectWork() and #CurrentRooms:GetChildren() <= InitialRoomCount do task.wait(0.1) end
+				if not IsCurrentObjectWork() then return end
 				for _, Part in Object:GetDescendants() do
 					if Part:IsA("BasePart") then
 						Part.CanCollide = false
 						task.spawn(function()
-							while Abysall.Environment.isnetworkowner(Part) do
+							while IsCurrentObjectWork() and Part.Parent and Abysall.Environment.isnetworkowner(Part) do
 								Part.Position = Vector3.new(math.random(-29999,29999), math.random(-29999,29999), math.random(-29999,29999))
 								task.wait()
 							end
@@ -8213,7 +8236,7 @@ local function IsQueueObjectEligible(Object)
 end
 
 local function EnqueueObject(Object)
-	if not IsQueueObjectEligible(Object) or QueuedObjects[Object] or ProcessedObjects[Object] then return end
+	if Unloading or not IsQueueObjectEligible(Object) or QueuedObjects[Object] or ProcessedObjects[Object] then return end
 	ObjectQueueTail += 1
 	Globals.ObjectQueue[ObjectQueueTail] = Object
 	QueuedObjects[Object] = true
@@ -8254,7 +8277,7 @@ end
 
 Globals.QueueDone = true
 Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function()
-	if ObjectQueueProcessing then return end
+	if Unloading or ObjectQueueProcessing then return end
 
 	local Object = DequeueObject()
 	if not Object then return end
@@ -8264,12 +8287,15 @@ Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function
 	end
 
 	ObjectQueueProcessing = true
+	local Generation = ObjectQueueGeneration
 	task.spawn(function()
 		local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
-		if Success then ProcessedObjects[Object] = true end
-		QueuedObjects[Object] = nil
-		ObjectQueueProcessing = false
-		if not Success then warn(tostring(ErrorMessage)) end
+		if Generation == ObjectQueueGeneration and not Unloading then
+			if Success then ProcessedObjects[Object] = true end
+			QueuedObjects[Object] = nil
+			ObjectQueueProcessing = false
+			if not Success then warn(tostring(ErrorMessage)) end
+		end
 	end)
 end)
 
@@ -8278,7 +8304,7 @@ for _, Object in Services.Workspace:GetDescendants() do
 end
 
 Connections.InstanceHandler = Services.Workspace.DescendantAdded:Connect(function(Object)
-	Functions.QueueObject(Object)
+	if not Unloading then Functions.QueueObject(Object) end
 end)
 
 for _, Player in Services.Players:GetPlayers() do
@@ -8339,7 +8365,7 @@ Functions.FirePrompt = envFire
 Functions.ForceFirePrompt = envFire
 if not Functions.FirePrompt then
 	Functions.FirePrompt = function(Prompt)
-		if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
+		if Unloading or typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
 			or not Prompt:IsDescendantOf(Services.Workspace)
 			or PromptCooldown[Prompt] or PromptQueued[Prompt] or not Camera
 		then return end
@@ -8350,7 +8376,9 @@ if not Functions.FirePrompt then
 	Functions.ForceFirePrompt = Functions.FirePrompt
 
 	task.spawn(function()
-		while task.wait() do
+		while not Unloading do
+			task.wait()
+			if Unloading then break end
 			if PromptQueueHead > PromptQueueTail then
 				PromptsToFire = {}
 				PromptQueueHead, PromptQueueTail = 1, 0
@@ -8402,9 +8430,10 @@ if not Functions.FirePrompt then
 				FiredConn = Prompt.Triggered:Connect(function() Fired = true end)
 
 				local T1 = 0
-				while not Shown and T1 < 5 and Prompt.Parent do T1 += 1 task.wait() end
+				while not Shown and T1 < 5 and Prompt.Parent and not Unloading do T1 += 1 task.wait() end
 				local T2 = 0
-				while not Fired and T2 < 5 and Prompt.Parent do
+				while not Fired and T2 < 5 and Prompt.Parent and not Unloading do
+					if Unloading then break end
 					Prompt:InputHoldBegin()
 					Prompt:InputHoldEnd()
 					T2 += 1
@@ -8623,7 +8652,7 @@ local function TriggerPromptInternal(Prompt)
 	if GetPromptParentName(Prompt) == "PaperPlanePickup" or GetPromptParentName(Prompt) == "PaperPlane" then return end
 
 	-- Prompt may have been removed while earlier checks yielded.
-	if not IsValidPrompt(Prompt) then return end
+	if Unloading or not IsValidPrompt(Prompt) then return end
 	Functions.FirePrompt(Prompt)
 	TriggerDebounce = true
 	if Floor == "OldHotel" then task.wait() end
@@ -8631,7 +8660,7 @@ local function TriggerPromptInternal(Prompt)
 end
 local TriggeringPrompts = setmetatable({}, { __mode = "k" })
 Functions.TriggerPrompt = function(Prompt)
-	if not IsValidPrompt(Prompt) or TriggeringPrompts[Prompt] then return end
+	if Unloading or not IsValidPrompt(Prompt) or TriggeringPrompts[Prompt] then return end
 	TriggeringPrompts[Prompt] = true
 	local Ok, Err = xpcall(function() TriggerPromptInternal(Prompt) end, debug.traceback)
 	TriggeringPrompts[Prompt] = nil
@@ -8640,6 +8669,7 @@ end
 
 Globals.LastAutoInteractFire = tick()
 Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
+	if Unloading then return end
 	local Active = Toggles.AutoInteractToggle.Value or Options.AutoInteractKeybind:GetState()
     if not Active then return end
     if tick() - Globals.LastAutoInteractFire < 1/60 then return end
@@ -8977,6 +9007,14 @@ end
 
 Library:OnUnload(function()
 	Unloading = true
+	ObjectQueueGeneration += 1
+	ObjectQueueProcessing = false
+	table.clear(Globals.ObjectQueue)
+	ObjectQueueHead, ObjectQueueTail = 1, 0
+	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
+	PromptQueueHead, PromptQueueTail = 1, 0
+	table.clear(PromptsToFire)
+	table.clear(PromptCooldown)
 	SafeUnloadStep(InvalidateAllIntervalWorkers)
 	SafeUnloadStep(CancelKnobFarmWorker)
 	SafeUnloadStep(CleanupCreakAggression)
@@ -9101,7 +9139,7 @@ Library:OnUnload(function()
 
 	SafeUnloadStep(function()
 		for _, Object in Services.Workspace:GetDescendants() do
-			task.spawn(function() Functions.RemoveESP(Object) end)
+			Functions.RemoveESP(Object)
 		end
 	end)
 
@@ -9127,7 +9165,8 @@ Library:OnUnload(function()
 	SafeUnloadStep(function()
 		if CollisionClone then CollisionClone:Destroy() end
 		if CollisionPartClone then CollisionPartClone:Destroy() end
-		if Abysall.ESPLibrary then Abysall.ESPLibrary:Unload() end
+		local Library = Abysall and Abysall.ESPLibrary
+		if Library then Library:Unload() end
 	end)
 
 	SafeUnloadStep(function()
