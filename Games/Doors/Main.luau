@@ -1224,6 +1224,11 @@ Globals.PromptContainer = Instance.new("Folder")
 Globals.PromptContainer.Name = "PromptContainer"
 Globals.PromptContainer.Parent = GetHiddenContainer()
 
+local function IsPromptInWorkspaceOrContainer(Prompt)
+	return Prompt:IsDescendantOf(Services.Workspace)
+		or Globals.PromptContainer and Prompt:IsDescendantOf(Globals.PromptContainer) or false
+end
+
 local function UpdateESPColor(Object, Color)
   if LastESPColor[Object] == Color then return end
   LastESPColor[Object] = Color
@@ -6904,14 +6909,14 @@ Functions.HandleCharacter = function(NewCharacter)
 
 	local UIModules = Globals.MainUI.Initiator.Main_Game.RemoteListener.Modules
 	Modules.A90             = UIModules:FindFirstChild("A90")
-	Modules.Screech         = UIModules.Screech
+	Modules.Screech         = UIModules:FindFirstChild("Screech")
 	Modules.Dread           = UIModules:FindFirstChild("Dread")
-	Modules.SpiderJumpscare = UIModules.SpiderJumpscare
+	Modules.SpiderJumpscare = UIModules:FindFirstChild("SpiderJumpscare")
 
-	if Toggles.RemoveScreech.Value    then Modules.Screech.Name = "Screech_Disabled"  end
+	if Toggles.RemoveScreech.Value and Modules.Screech then Modules.Screech.Name = "Screech_Disabled" end
 	if Toggles.RemoveA90.Value and Modules.A90   then Modules.A90.Name = "A90_Disabled" end
 	if Toggles.RemoveDread.Value and Modules.Dread then Modules.Dread.Name = "Dread_Disabled" end
-	if Toggles.DisableTimothyJumpscare.Value then Modules.SpiderJumpscare.Name = "SpiderJumpscare_Disabled" end
+	if Toggles.DisableTimothyJumpscare.Value and Modules.SpiderJumpscare then Modules.SpiderJumpscare.Name = "SpiderJumpscare_Disabled" end
 
 	if Toggles.DisableHideVignette.Value then
 		local Vignette = Globals.MainUI:FindFirstChild("HideVignette") or Globals.MainUI.MainFrame:FindFirstChild("HideVignette")
