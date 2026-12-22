@@ -3216,7 +3216,7 @@ end
 
 task.spawn(function()
 	local lastCheckedRoomCount = 0
-	while game:IsLoaded() do
+	while game:IsLoaded() and not Unloading do
 		local currentRooms = workspace:FindFirstChild("CurrentRooms")
 		if currentRooms then
 			local roomCount = 0
@@ -6647,6 +6647,7 @@ local MainHook
 local OtherHook
 if Functions.CheckCompatability({"hookmetamethod", "newcclosure", "getnamecallmethod"}) then
 	MainHook = Abysall.Environment.hookmetamethod(game, "__namecall", Abysall.Environment.newcclosure(function(Self, ...)
+		if Unloading then return MainHook(Self, ...) end
 		local Args = { ... }
 		if Abysall and Abysall.Environment then
 			local Method = Abysall.Environment.getnamecallmethod()
@@ -6678,6 +6679,7 @@ if Functions.CheckCompatability({"hookmetamethod", "newcclosure", "getnamecallme
 
     OtherHook = Abysall.Environment.hookmetamethod(game, "__index", Abysall.Environment.newcclosure(function(Self, Property)
         local Real = OtherHook(Self, Property)
+        if Unloading then return Real end
 
         if Property == "MoveDirection" and Self == Humanoid and Globals.RoomsAutoWalkActive and Toggles.RoomsAutoWalkSpoofFootsteps.Value and Floor == "Rooms" and not Character:GetAttribute("Hiding") then
             return RootPart.CFrame.LookVector
@@ -9053,6 +9055,7 @@ local function SafeUnloadStep(Callback)
 end
 
 Library:OnUnload(function()
+	if Unloading then return end
 	Unloading = true
 	ObjectQueueGeneration += 1
 	table.clear(Globals.ObjectQueue)
@@ -9065,6 +9068,11 @@ Library:OnUnload(function()
 	SafeUnloadStep(CancelKnobFarmWorker)
 	SafeUnloadStep(CleanupCreakAggression)
 	SafeUnloadStep(function() StopTimeShower(true) end)
+
+	for _, ConnectionName in { "OrbitDroppedItemsConnection", "antiNoiseConn", "bypassNoiseConn", "infConn", "HonchoCorrectBoxConnection", "HonchoAutoDepositConnection", "HonchoWorkspaceAddedConnection", "HonchoWorkspaceRemovedConnection", "ForgetMeNotConnection", "WaterBypassConnection", "AlmaConnection", "AntiScribbles_Connection", "DroneConnection", "AntiClosetTrash_Connection", "AntiRansom_Connection", "BypassDronesStampedeConnection", "TpNextDoorConnection", "AutoHotelConnection", "AutoHotelLibraryConnection", "AutoHotelLibraryRoomConnection", "AutoHotelRoomsConnection", "AutoHotelSeekConnection", "AutoHotelWorkspaceConnection", "AutoHotelWorkspaceRemovedConnection", "ShowEntityPathChildAddedConnection", "CreakAggressionChildAddedConnection" } do
+		local FeatureConnection = _G[ConnectionName]
+		if FeatureConnection then pcall(function() FeatureConnection:Disconnect() end) end
+	end
 
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
