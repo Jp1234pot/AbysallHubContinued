@@ -7337,7 +7337,8 @@ Functions.HandleCharacter = function(NewCharacter)
 		end
 
 		CollisionClone.CollisionGroup = Collision.CollisionGroup
-		CollisionClone.Position = RootPart.Position + Vector3.new(0, Toggles.PositionSpoof.Value and 1.75 or 0.18, 0)
+		local CollisionCloneY = (Floor == "OldHotel" or Floor == "Fools") and (Globals.SpoofOffset or 0) or (Toggles.PositionSpoof.Value and 1.75 or 0.18)
+		CollisionClone.Position = RootPart.Position + Vector3.new(0, CollisionCloneY, 0)
 
 		if Toggles.VelocityManipulationToggle.Value and Options.VelocityManipulationMode.Value == "Velocity" then
 			Globals.ManipulateBody.Parent = RootPart
