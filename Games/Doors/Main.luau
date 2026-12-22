@@ -5614,15 +5614,15 @@ Toggles.ObjectiveESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.ObjectiveESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Objectives do
-		local Target = Object
-		if Object.Name == "WaterPump" then
-			Target = Object:FindFirstChild("Wheel") or Object
-		elseif Object.Name == "VineGuillotine" then
-			Target = Object:FindFirstChild("Lever") or Object
-		end
-		UpdateESPColor(Target, Value)
-	end
+  for _, Object in Objects.Objectives do
+    local Target = Object
+    if Object.Name == "WaterPump" then
+      Target = Object:FindFirstChild("Wheel")
+    elseif Object.Name == "VineGuillotine" then
+      Target = Object:FindFirstChild("Lever")
+    end
+    if Target then UpdateESPColor(Target, Value) end
+  end
 end)
 
 Groupboxes.Visuals_ESP_Toggles:AddToggle("DoorESPToggle",       { Text = "Doors",        Default = false, Tooltip = "Highlights the next door." })
@@ -8995,7 +8995,7 @@ Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
       WriteIndex += 1
       Array[WriteIndex] = Object
     else
-      LastESPColor[Object] = nil
+      if Object then LastESPColor[Object] = nil end
       local Conn = Object and ESPConnections[Object]
       if Conn then
         Conn:Disconnect()
