@@ -153,7 +153,7 @@ local Groupboxes = {}
 local FakePrompts = {}
 local FakePromptParents = {}
 local Functions = {}
-local PartProperties = {}
+local PartProperties = setmetatable({}, { __mode = "k" })
 
 local Objects = {
   Prompts = {},
@@ -858,6 +858,16 @@ local StartupReady, StartupFailure = ResolveStartupState()
 if not StartupReady then
 	Functions.Notify({ Title = "Doors startup did not complete", Body = StartupFailure, Time = 8 })
 	shared.Hastelepasta = false
+	SafeUnloadStep(function()
+		table.clear(PartProperties)
+		table.clear(ESPBlacklist)
+		table.clear(HonchoESPObjects)
+		table.clear(WaterParts)
+		table.clear(DroneWalkedIntoParents)
+		if type(Globals.UsedRandomCodes) == "table" then table.clear(Globals.UsedRandomCodes) end
+		for _, ObjectArray in ObjectArrays do table.clear(ObjectArray) end
+	end)
+
 	getgenv().Abysall = nil
 	return
 end
@@ -1200,7 +1210,7 @@ Globals.PromptContainer = Instance.new("Folder")
 Globals.PromptContainer.Name = "PromptContainer"
 Globals.PromptContainer.Parent = GetHiddenContainer()
 
-local ESPBlacklist = {}
+local ESPBlacklist = setmetatable({}, { __mode = "k" })
 local LastESPColor = setmetatable({}, { __mode = "k" })
 
 local function UpdateESPColor(Object, Color)
@@ -1212,7 +1222,7 @@ end
 Functions.AddESP = function(ESPOptions, RoomBased)
 	local Object = ESPOptions.Object
 
-	if table.find(ESPBlacklist, Object) then
+	if ESPBlacklist[Object] then
 		return
 	end
 
@@ -1281,7 +1291,7 @@ Functions.RemoveESP = function(Object)
 end
 
 Functions.BlacklistESP = function(Object)
-	table.insert(ESPBlacklist, Object)
+	ESPBlacklist[Object] = true
 end
 
 local function GetMainHealthbar(MainFrame)
@@ -9104,7 +9114,7 @@ Library:OnUnload(function()
 	local function CancelFeatureWorker(Worker)
 		if Worker then pcall(task.cancel, Worker) end
 	end
-	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
+	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
 	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker } do
