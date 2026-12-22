@@ -933,6 +933,7 @@ if not FloorReplicated then
 end
 
 Connections.FloorChanged = FloorValue:GetPropertyChangedSignal("Value"):Connect(function()
+	if Unloading then return end
 	Floor = FloorValue.Value
 	if Floor == "Hotel" and RemotesFolder.Name == "Bricks" then Floor = "OldHotel" end
 	if Toggles.PositionSpoof then SetPositionSpoof(Toggles.PositionSpoof.Value) end
@@ -2186,11 +2187,6 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 	if AutoBreakerRoomConnection then
 		task.cancel(AutoBreakerRoomConnection)
 		AutoBreakerRoomConnection = nil
-	end
-
-	if AutoBreakerRoomRoomConnection then
-		AutoBreakerRoomRoomConnection:Disconnect()
-		AutoBreakerRoomRoomConnection = nil
 	end
 
 	if not AutoBreakerRoomEnabled then
