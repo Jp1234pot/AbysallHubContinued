@@ -9069,9 +9069,17 @@ Library:OnUnload(function()
 	SafeUnloadStep(CleanupCreakAggression)
 	SafeUnloadStep(function() StopTimeShower(true) end)
 
-	for _, ConnectionName in { "OrbitDroppedItemsConnection", "antiNoiseConn", "bypassNoiseConn", "infConn", "HonchoCorrectBoxConnection", "HonchoAutoDepositConnection", "HonchoWorkspaceAddedConnection", "HonchoWorkspaceRemovedConnection", "ForgetMeNotConnection", "WaterBypassConnection", "AlmaConnection", "AntiScribbles_Connection", "DroneConnection", "AntiClosetTrash_Connection", "AntiRansom_Connection", "BypassDronesStampedeConnection", "TpNextDoorConnection", "AutoHotelConnection", "AutoHotelLibraryConnection", "AutoHotelLibraryRoomConnection", "AutoHotelRoomsConnection", "AutoHotelSeekConnection", "AutoHotelWorkspaceConnection", "AutoHotelWorkspaceRemovedConnection", "ShowEntityPathChildAddedConnection", "CreakAggressionChildAddedConnection" } do
-		local FeatureConnection = _G[ConnectionName]
-		if FeatureConnection then pcall(function() FeatureConnection:Disconnect() end) end
+	local function DisconnectFeatureConnection(Connection)
+		if Connection then pcall(function() Connection:Disconnect() end) end
+	end
+	local function CancelFeatureWorker(Worker)
+		if Worker then pcall(task.cancel, Worker) end
+	end
+	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
+		DisconnectFeatureConnection(Connection)
+	end
+	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection } do
+		CancelFeatureWorker(Worker)
 	end
 
 	for Key, Connection in Connections do
