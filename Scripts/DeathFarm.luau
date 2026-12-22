@@ -12,9 +12,11 @@ local Services = setmetatable({}, {
 })
 
 local QueueTeleport = queue_on_teleport or queueonteleport
-local TeleportCode = [==[
-	loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()
-]==]
+local TeleportCode = [==[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+if Success and type(Source) == "string" then
+  local Chunk = loadstring(Source)
+  if type(Chunk) == "function" then Chunk() end
+end]==]
 
 local LocalPlayer = Services.Players.LocalPlayer
 local RemotesFolder = Services.ReplicatedStorage:FindFirstChild("RemotesFolder")
@@ -43,7 +45,7 @@ if game.PlaceId == 6516141723 then
 end
 
 if GameData and GameData.Floor.Value ~= "Hotel" then
-	QueueTeleport([==[
+	if QueueTeleport then QueueTeleport([==[
 		local RemotesFolder = game:GetService("ReplicatedStorage").RemotesFolder
 		local function SendCaption(Text)
 			if firesignal then
@@ -54,7 +56,11 @@ if GameData and GameData.Floor.Value ~= "Hotel" then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()]=]) end
+		if QueueTeleport then QueueTeleport([==[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+if Success and type(Source) == "string" then
+  local Chunk = loadstring(Source)
+  if type(Chunk) == "function" then Chunk() end
+end]==]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
@@ -65,13 +71,13 @@ if GameData and GameData.Floor.Value ~= "Hotel" then
 			MaxPlayers = "1"
 		})
 		
-	]==])
+	]==]) end
 	RemotesFolder.Lobby:FireServer()
 	return
 end
 
 if game.PlaceId ~= 6839171747 then
-	QueueTeleport([==[
+	if QueueTeleport then QueueTeleport([==[
 		local RemotesFolder = game:GetService("ReplicatedStorage").RemotesFolder
 		local function SendCaption(Text)
 			if firesignal then
@@ -82,7 +88,11 @@ if game.PlaceId ~= 6839171747 then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([=[loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()]=]) end
+		if QueueTeleport then QueueTeleport([==[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+if Success and type(Source) == "string" then
+  local Chunk = loadstring(Source)
+  if type(Chunk) == "function" then Chunk() end
+end]==]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
@@ -93,7 +103,7 @@ if game.PlaceId ~= 6839171747 then
 			MaxPlayers = "1"
 		})
 		
-	]==])
+	]==]) end
 	Services.TeleportService:Teleport(6516141723)
 	return
 end
