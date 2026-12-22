@@ -9,12 +9,22 @@ local GameList = {
   [2440500124] = "Doors"
 }
 
-local BaseUrl = "https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/"
-getgenv().Abysall = {
-    Environment = loadstring(game:HttpGet(BaseUrl .. "Components/Environment.luau"))(),
-    ESPLibrary = loadstring(game:HttpGet(BaseUrl .. "Components/ESP.luau"))(),
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/"
+local function LoadRemote(URL, ...)
+  local Success, Source = pcall(game.HttpGet, game, URL)
+  assert(Success and type(Source) == "string", tostring(Source))
+  local Chunk, CompileError = loadstring(Source)
+  assert(type(Chunk) == "function", tostring(CompileError))
+  local Ran, Result = pcall(Chunk, ...)
+  assert(Ran, tostring(Result))
+  return Result
+end
 
-    Legit = true, -- pog
+getgenv().Abysall = {
+  Legit = true,
+  LoadRemote = LoadRemote,
+  Environment = LoadRemote(BaseUrl .. "Components/Environment.luau"),
+  ESPLibrary = LoadRemote(BaseUrl .. "Components/ESP.luau")
 }
 
 local function CloneReference(Object)
@@ -58,12 +68,12 @@ if Abysall.Environment.writefile and Abysall.Environment.readfile then
     Abysall.Environment.writefile("Abysall/UserData.json", Services.HttpService:JSONEncode(Decoded))
 end
 
-Abysall.Interface = loadstring(game:HttpGet(BaseUrl .. "Components/Interface.luau"))()
-Abysall.Analytics = loadstring(game:HttpGet(BaseUrl .. "Components/Analytics.luau"))()
+Abysall.Interface = LoadRemote(BaseUrl .. "Components/Interface.luau")
+Abysall.Analytics = LoadRemote(BaseUrl .. "Components/Analytics.luau")
 
 local CurrentGame = GameList[game.GameId]
 if CurrentGame then
-    loadstring(game:HttpGet(BaseUrl .. "Games/" .. CurrentGame .. "/Loader.luau"))()
+    LoadRemote(BaseUrl .. "Games/" .. CurrentGame .. "/Loader.luau")
 else
-    loadstring(game:HttpGet(BaseUrl .. "Games/Universal/Loader.luau"))()
+    LoadRemote(BaseUrl .. "Games/Universal/Loader.luau")
 end
