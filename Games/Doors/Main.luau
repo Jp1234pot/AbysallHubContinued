@@ -1895,7 +1895,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 			task.wait(0.05)
 		end
 
-		if not AutoLibraryEnabled then
+		if not AutoLibraryEnabled or Unloading then
 			return
 		end
 
@@ -1977,7 +1977,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 		end
 
 		AutoLibraryRoomConnection = AutoLibraryRoom50.DescendantAdded:Connect(function(AutoLibraryAddedObject)
-			if not AutoLibraryEnabled then
+			if Unloading or not AutoLibraryEnabled then
 				return
 			end
 
@@ -5009,9 +5009,10 @@ Toggles.InfCrucifix:OnChanged(function(value)
 				local drop = remotes and remotes:FindFirstChild("DropItem")
 				if drop and drop:IsA("RemoteEvent") then drop:FireServer(tool) end
 				task.wait(0.54)
+				if Unloading then return end
 				local drops = workspace:FindFirstChild("Drops")
 				local item = drops and drops:FindFirstChild("Crucifix")
-				local prompt = item and item:FindFirstChildOfClass("ProximityPrompt")
+				local prompt = item and (item:FindFirstChild("ModulePrompt", true) or item:FindFirstChildWhichIsA("ProximityPrompt", true))
 				if prompt and Functions.FirePrompt then Functions.FirePrompt(prompt) end
 			end)
 			break
@@ -5029,11 +5030,13 @@ Groupboxes.Exploits_BypassRight:AddToggle("CrouchSpoof", {
 	Text = "Crouch Spoof", Default = false, Tooltip = "Makes the game think you are always crouching."
 })
 Toggles.PositionSpoof:OnChanged(function(Value)
+	if not RootPart or not Humanoid then return end
 	if Floor ~= "Fools" and Floor ~= "OldHotel" then
 		if Value then
 			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -2.346, 0)
 			Humanoid.HipHeight = 0.05
-			RemotesFolder.Crouch:FireServer(true, true)
+			local CrouchRemote = RemotesFolder and RemotesFolder:FindFirstChild("Crouch")
+			if CrouchRemote then CrouchRemote:FireServer(true, true) end
 		else
 			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
 			Humanoid.HipHeight = 2.396
@@ -6088,7 +6091,6 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 				end
 			end
 		end)
-	end
 end)
 
 Groupboxes.Floors_Automation:AddToggle("AutoSteerMinecart", {
@@ -6846,7 +6848,7 @@ Functions.HandleCharacter = function(NewCharacter)
 	if Main_Game and Functions.CheckCompatability({"require"}) then
 		local Controls = require(LocalPlayer.PlayerScripts.PlayerModule):GetControls()
 		local OriginalGetMoveVector = Controls.GetMoveVector
-		Globals.OriginalGetMoveVector = OriginalGetMoveVector
+		if not Globals.OriginalGetMoveVector then Globals.OriginalGetMoveVector = OriginalGetMoveVector end
 		Controls.GetMoveVector = function(...)
 			if Toggles.AutoSteerMinecart.Value and Floor == "Mines" then
 				local Node = Globals.NearestTurnNode
@@ -6855,7 +6857,7 @@ Functions.HandleCharacter = function(NewCharacter)
 					return Turn == "Left" and Vector3.new(-1, 0, 0) or Turn == "Right" and Vector3.new(1, 0, 0) or Vector3.zero
 				end
 			end
-			return OriginalGetMoveVector(...)
+			return Globals.OriginalGetMoveVector(...)
 		end
 	end
 
@@ -7475,8 +7477,9 @@ Functions.HandleObject = function(Object)
 		return not Unloading and Generation == ObjectQueueGeneration
 			and typeof(Object) == "Instance" and Object:IsDescendantOf(Services.Workspace)
 	end
-	local function WaitForObjectChild(Parent, ChildName)
-		while IsCurrentObjectWork() and Parent:IsDescendantOf(Object) do
+	local function WaitForObjectChild(Parent, ChildName, Timeout)
+		local Deadline = os.clock() + (Timeout or 5)
+		while IsCurrentObjectWork() and Parent:IsDescendantOf(Object) and os.clock() < Deadline do
 			local Child = Parent:FindFirstChild(ChildName)
 			if Child then return Child end
 			task.wait(0.1)
@@ -8215,6 +8218,7 @@ Functions.HandleObject = function(Object)
 		table.insert(Objects.Prompts, Object)
 	elseif Name == "Padlock" then
 		local PadlockConn = Services.RunService.Heartbeat:Connect(function()
+			if Unloading then return end
 			if Object.PrimaryPart then
 				local Distance = LocalPlayer:DistanceFromCharacter(Object.PrimaryPart.Position)
 				if Toggles.AutoUnlockPadlockToggle.Value then
@@ -8229,8 +8233,11 @@ Functions.HandleObject = function(Object)
 				end
 			end
 		end)
+		table.insert(Connections, PadlockConn)
 		Object.Destroying:Once(function()
 			PadlockConn:Disconnect()
+			local Position = table.find(Connections, PadlockConn)
+			if Position then table.remove(Connections, Position) end
 		end)
 	end
 end
@@ -8460,7 +8467,7 @@ Functions.ForceFirePrompt = envFire
 if not Functions.FirePrompt then
 	Functions.FirePrompt = function(Prompt)
 		if Unloading or typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
-			or not Prompt:IsDescendantOf(Services.Workspace)
+			or not IsPromptInWorkspaceOrContainer(Prompt)
 			or PromptCooldown[Prompt] or PromptQueued[Prompt] or not Camera
 		then return end
 		PromptQueueTail += 1
@@ -8483,7 +8490,7 @@ if not Functions.FirePrompt then
 			PromptQueueHead += 1
 			PromptQueued[Prompt] = nil
 			if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") or not Prompt.Parent
-				or not Prompt:IsDescendantOf(Services.Workspace)
+				or not IsPromptInWorkspaceOrContainer(Prompt)
 			then continue end
 			PromptCooldown[Prompt] = true
 
@@ -8612,13 +8619,13 @@ local function IsValidPrompt(Prompt)
 	return typeof(Prompt) == "Instance"
 		and Prompt:IsA("ProximityPrompt")
 		and Prompt.Parent ~= nil
-		and Prompt:IsDescendantOf(Services.Workspace)
+		and IsPromptInWorkspaceOrContainer(Prompt)
 end
 
 local function GetPromptParent(Prompt)
 	if typeof(Prompt) ~= "Instance" or not Prompt:IsA("ProximityPrompt") then return nil end
 	local Parent = Prompt.Parent
-	if not Parent or not Prompt:IsDescendantOf(Services.Workspace) then return nil end
+	if not Parent or not IsPromptInWorkspaceOrContainer(Prompt) then return nil end
 	return Parent
 end
 
@@ -9262,6 +9269,13 @@ Library:OnUnload(function()
 		for _, Object in Services.Workspace:GetDescendants() do
 			Functions.RemoveESP(Object)
 		end
+	end)
+
+	SafeUnloadStep(function()
+		for Part, OriginalProperties in pairs(PartProperties) do
+			if Part and Part.Parent then Part.CustomPhysicalProperties = OriginalProperties end
+		end
+		table.clear(PartProperties)
 	end)
 
 	SafeUnloadStep(function()
