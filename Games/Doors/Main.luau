@@ -8506,8 +8506,6 @@ local AutoInteractBlacklist = {
 	ToolEventPrompt=true, Prompt=true, PropPrompt=true
 }
 
-local TriggerDebounce = false
-
 local function GetHidingSpotModel(Prompt)
 	if not Prompt or not Prompt.Parent then return false end
 	local Model = Prompt.Parent
@@ -8609,8 +8607,6 @@ local function TriggerPromptInternal(Prompt)
 		local EntityDistance = LocalPlayer:DistanceFromCharacter(Entity.PrimaryPart.Position)
 		if EntityDistance > (EntityDistances[Entity.Name] or 150) then return end
 	end
-	if TriggerDebounce then return end
-
 	local ParentName = GetPromptParentName(Prompt)
 	if not ParentName then return end
 	local ParentItem = Functions.HasItem(ParentName)
@@ -8693,9 +8689,7 @@ local function TriggerPromptInternal(Prompt)
 	-- Prompt may have been removed while earlier checks yielded.
 	if Unloading or not IsValidPrompt(Prompt) then return end
 	Functions.FirePrompt(Prompt)
-	TriggerDebounce = true
 	if Floor == "OldHotel" then task.wait() end
-	TriggerDebounce = false
 end
 local TriggeringPrompts = setmetatable({}, { __mode = "k" })
 Functions.TriggerPrompt = function(Prompt)
