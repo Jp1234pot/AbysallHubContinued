@@ -56,7 +56,7 @@ local Services = setmetatable({}, {
     end
 })
 
-if Abysall.Environment.writefile and Abysall.Environment.readfile then
+if Abysall.Environment.writefile and Abysall.Environment.readfile and Abysall.Environment.isfile then
     if not Abysall.Environment.isfile("Abysall/UserData.json") then
         local Data = {
             TotalExecutions = 0,
