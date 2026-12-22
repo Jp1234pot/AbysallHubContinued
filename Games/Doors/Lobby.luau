@@ -1,4 +1,32 @@
 local LoadStart = tick()
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/"
+
+local function LoadRemote(URL, ...)
+	local Success, Source = pcall(game.HttpGet, game, URL)
+	assert(Success and type(Source) == "string", tostring(Source))
+
+	local Chunk, CompileError = loadstring(Source)
+	assert(type(Chunk) == "function", tostring(CompileError))
+
+	local Ran, Result = pcall(Chunk, ...)
+	assert(Ran, tostring(Result))
+	return Result
+end
+
+local Existing = getgenv().Abysall
+if not Existing or not Existing.Environment or not Existing.ESPLibrary or not Existing.Interface then
+	getgenv().Abysall = {
+		Legit = true,
+		LoadRemote = LoadRemote,
+		Environment = LoadRemote(BaseUrl .. "Components/Environment.luau"),
+		ESPLibrary = LoadRemote(BaseUrl .. "Components/ESP.luau")
+	}
+	local Abysall = getgenv().Abysall
+	Abysall.Interface = LoadRemote(BaseUrl .. "Components/Interface.luau")
+	Abysall.Analytics = LoadRemote(BaseUrl .. "Components/Analytics.luau")
+end
+
+local Abysall = getgenv().Abysall
 Abysall.SavePath = "Doors/Lobby"
 
 local Library = Abysall.Interface.Library
