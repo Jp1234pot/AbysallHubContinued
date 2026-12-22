@@ -5615,7 +5615,13 @@ Toggles.ObjectiveESPToggle:OnChanged(function(Value)
 end)
 Options.ObjectiveESPColor:OnChanged(function(Value)
 	for _, Object in Objects.Objectives do
-		UpdateESPColor(Object, Value)
+		local Target = Object
+		if Object.Name == "WaterPump" then
+			Target = Object:FindFirstChild("Wheel") or Object
+		elseif Object.Name == "VineGuillotine" then
+			Target = Object:FindFirstChild("Lever") or Object
+		end
+		UpdateESPColor(Target, Value)
 	end
 end)
 
@@ -8230,7 +8236,8 @@ local PreviousObjectQueue = Globals.ObjectQueue
 Globals.ObjectQueue = {}
 local ObjectQueueHead = 1
 local ObjectQueueTail = 0
-local ObjectQueueProcessing = false
+local ObjectQueueWorkers = 0
+local ObjectQueueWorkerLimit = 4
 local QueuedObjects = setmetatable({}, { __mode = "k" })
 local ProcessedObjects = setmetatable({}, { __mode = "k" })
 
@@ -8313,22 +8320,24 @@ end
 
 Globals.QueueDone = true
 Connections.QueueConnection = Services.RunService.Heartbeat:Connect(function()
-  if Unloading or ObjectQueueProcessing then return end
+  if Unloading or ObjectQueueWorkers >= ObjectQueueWorkerLimit then return end
   local Object = DequeueObject()
   if not Object then return end
   if not IsQueueObjectEligible(Object) then
     QueuedObjects[Object] = nil
     return
   end
-  ObjectQueueProcessing = true
+  ObjectQueueWorkers += 1
   local Generation = ObjectQueueGeneration
-  local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
-  if Generation == ObjectQueueGeneration and not Unloading then
-    if Success then ProcessedObjects[Object] = true end
-    QueuedObjects[Object] = nil
-    ObjectQueueProcessing = false
-    if not Success then warn(tostring(ErrorMessage)) end
-  end
+  task.spawn(function()
+    local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
+    if Generation == ObjectQueueGeneration and not Unloading then
+      if Success then ProcessedObjects[Object] = true end
+      QueuedObjects[Object] = nil
+      if not Success then warn(tostring(ErrorMessage)) end
+    end
+    ObjectQueueWorkers = math.max(0, ObjectQueueWorkers - 1)
+  end)
 end)
 
 Connections.InstanceHandler = Services.Workspace.DescendantAdded:Connect(function(Object)
@@ -8707,12 +8716,9 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
   if not Active then return end
   local Now = os.clock()
   if Now - Globals.LastAutoInteractFire < 0.05 then return end
-  local CurrentRoom = tonumber(LocalPlayer:GetAttribute("CurrentRoom"))
-
+  Globals.LastAutoInteractFire = Now
   for _, Prompt in Objects.Prompts do
     if not IsValidPrompt(Prompt) then continue end
-    local ParentRoom = Prompt:GetAttribute("ParentRoom")
-    if ParentRoom and tonumber(ParentRoom) ~= CurrentRoom then continue end
     local PromptParent = Prompt.Parent
     if PromptParent and (PromptParent:IsA("BasePart") or PromptParent:IsA("Model")) then
       local Position = PromptParent:IsA("BasePart") and PromptParent.Position or PromptParent:GetPivot().Position
@@ -8721,13 +8727,12 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
       if InRange and (Prompt.Enabled or Prompt.Name == "LongPushPrompt" or Prompt.Name == "BigPropPrompt") and not PromptDispatching[Prompt] then
         PromptDispatching[Prompt] = true
         task.spawn(function()
-          Functions.TriggerPrompt(Prompt)
+          pcall(Functions.TriggerPrompt, Prompt)
           PromptDispatching[Prompt] = nil
         end)
       end
     end
   end
-  Globals.LastAutoInteractFire = Now
 end)
 
 Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTriggered:Connect(function(Object)
@@ -8978,15 +8983,23 @@ Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
   local ArrayLength = #Array
   for ReadIndex = 1, ArrayLength do
     local Object = Array[ReadIndex]
-    if Object and Object:IsDescendantOf(Services.Workspace) then
+    local Valid = Object and (
+      Array == Objects.JumpscareModules and FloorReplicated and Object:IsDescendantOf(FloorReplicated)
+      or Array == Objects.Prompts and (
+        Object:IsDescendantOf(Services.Workspace)
+        or Globals.PromptContainer and Object:IsDescendantOf(Globals.PromptContainer)
+      )
+      or Array ~= Objects.JumpscareModules and Array ~= Objects.Prompts and Object:IsDescendantOf(Services.Workspace)
+    )
+    if Valid then
       WriteIndex += 1
       Array[WriteIndex] = Object
     else
+      LastESPColor[Object] = nil
       local Conn = Object and ESPConnections[Object]
       if Conn then
         Conn:Disconnect()
         ESPConnections[Object] = nil
-        LastESPColor[Object] = nil
         RemovedConnections[Conn] = true
       end
     end
@@ -9050,7 +9063,6 @@ end
 Library:OnUnload(function()
 	Unloading = true
 	ObjectQueueGeneration += 1
-	ObjectQueueProcessing = false
 	table.clear(Globals.ObjectQueue)
 	ObjectQueueHead, ObjectQueueTail = 1, 0
 	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
