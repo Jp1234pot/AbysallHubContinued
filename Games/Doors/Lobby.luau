@@ -583,9 +583,27 @@ Groupboxes.General_QuickPlay:AddButton({
 	end
 })
 
+local LobbyUnloading = false
+
 Library:OnUnload(function()
-    Connections.MainConnection:Disconnect()
-	getgenv().Abysall = nil
+	if LobbyUnloading then return end
+	LobbyUnloading = true
+
+	for _, Connection in pairs(Connections) do
+		if Connection then
+			pcall(function() Connection:Disconnect() end)
+		end
+	end
+	table.clear(Connections)
+
+	local ESPLibrary = Abysall and Abysall.ESPLibrary
+	if ESPLibrary and type(ESPLibrary.Unload) == "function" then
+		pcall(function() ESPLibrary:Unload() end)
+	end
+
+	if getgenv().Abysall == Abysall then
+		getgenv().Abysall = nil
+	end
 end)
 
 Abysall.Interface.ApplySettingsTab(Window)
