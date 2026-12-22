@@ -151,6 +151,7 @@ local Globals = {}
 local ESPConnections = {}
 local Groupboxes = {}
 local FakePrompts = {}
+local FakePromptParents = {}
 local Functions = {}
 local PartProperties = {}
 
@@ -1216,6 +1217,13 @@ Functions.AddESP = function(ESPOptions, RoomBased)
 	end
 
 	if RoomBased then
+		local ExistingConnection = ESPConnections[Object]
+		if ExistingConnection then
+			ExistingConnection:Disconnect()
+			ESPConnections[Object] = nil
+			local ExistingPosition = table.find(Connections, ExistingConnection)
+			if ExistingPosition then table.remove(Connections, ExistingPosition) end
+		end
 		local CurrentRoom = tonumber(LocalPlayer:GetAttribute("CurrentRoom"))
 		local ObjectRoom = tonumber(Object:GetAttribute("ParentRoom"))
 
@@ -7684,6 +7692,7 @@ Functions.HandleObject = function(Object)
 		table.insert(Connections, DoorConn)
 
 	elseif Name == "PathLights" then
+		local PreviousNode = nil
 		local ObjectsToHighlight = {}
 		local PLConn = Object.ChildAdded:Connect(function(Child)
 			table.insert(ObjectsToHighlight, Child)
@@ -8143,9 +8152,11 @@ Functions.HandleObject = function(Object)
 					FakePrompt.MaxActivationDistance = (FakePrompt:GetAttribute("MaxActivationDistance_Old") or FakePrompt.MaxActivationDistance) * Options.PromptReachSlider.Value
 
 					FakePrompts[FakePrompt] = Object
+					FakePromptParents[FakePrompt] = OriginalParent
 					local Moved = pcall(function() Object.Parent = Globals.PromptContainer end)
 					if not Moved then
 						FakePrompts[FakePrompt] = nil
+						FakePromptParents[FakePrompt] = nil
 						FakePrompt:Destroy()
 					else
 						local FPEnabledConn
@@ -8155,6 +8166,7 @@ Functions.HandleObject = function(Object)
 								pcall(function() Object.Parent = FakePrompt.Parent end)
 							end
 							FakePrompts[FakePrompt] = nil
+							FakePromptParents[FakePrompt] = nil
 							if FakePrompt.Parent then FakePrompt:Destroy() end
 						end
 						FPEnabledConn = Object:GetPropertyChangedSignal("Enabled"):Connect(function()
@@ -9183,16 +9195,16 @@ Library:OnUnload(function()
 	end)
 
 	SafeUnloadStep(function()
-		for _, Prompt in Objects.Prompts do
-			local OriginalPrompt = FakePrompts[Prompt]
-			if OriginalPrompt then
-				local RestoreParent = Prompt.Parent
-				if RestoreParent then
-					pcall(function() OriginalPrompt.Parent = RestoreParent end)
-				end
-				FakePrompts[Prompt] = nil
-				pcall(function() Prompt:Destroy() end)
+		for FakePrompt, OriginalPrompt in pairs(FakePrompts) do
+			local RestoreParent = FakePrompt.Parent or FakePromptParents[FakePrompt]
+			if RestoreParent and RestoreParent.Parent and OriginalPrompt.Parent then
+				pcall(function() OriginalPrompt.Parent = RestoreParent end)
 			end
+			pcall(function() FakePrompt:Destroy() end)
+		end
+		table.clear(FakePrompts)
+		table.clear(FakePromptParents)
+		for _, Prompt in Objects.Prompts do
 			pcall(function()
 				if not Prompt.Parent then return end
 				local OldHold = Prompt:GetAttribute("HoldDuration_Old")
