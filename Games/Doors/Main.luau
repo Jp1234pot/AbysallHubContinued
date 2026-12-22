@@ -9082,8 +9082,6 @@ Library:OnUnload(function()
 		CancelFeatureWorker(Worker)
 	end
 
-	table.clear(Connections)
-
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
 			pcall(function() Connection:Disconnect() end)
@@ -9092,6 +9090,7 @@ Library:OnUnload(function()
 			pcall(function() Connection:Disconnect() end)
 		end
 	end
+	table.clear(Connections)
 
 	SafeUnloadStep(function()
 		for _, Object in Objects.Entities do
