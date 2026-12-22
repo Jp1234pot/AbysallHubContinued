@@ -20,9 +20,15 @@ end]==]
 
 local function QueueRun()
 	if type(QueueTeleport) ~= "function" then
+		warn("[Abysall Hub] Teleport queue is unavailable; automatic resume may not occur.")
 		return false
 	end
-	return pcall(QueueTeleport, TeleportCode)
+
+	local Success, ErrorMessage = pcall(QueueTeleport, TeleportCode)
+	if not Success then
+		warn("[Abysall Hub] Could not queue DeathFarm resume: " .. tostring(ErrorMessage))
+	end
+	return Success
 end
 
 local LocalPlayer = Services.Players.LocalPlayer
@@ -70,66 +76,24 @@ end
 
 local Floor = GameData and GameData:FindFirstChild("Floor")
 if Floor and Floor.Value ~= "Hotel" then
-	if QueueTeleport then QueueTeleport([==[
-		local RemotesFolder = game:GetService("ReplicatedStorage").RemotesFolder
-		local function SendCaption(Text)
-			if firesignal then
-				firesignal(RemotesFolder.Caption.OnClientEvent, "[Abysall Hub] " .. Text)
-			else
-				RemotesFolder.CaptionClient:Fire("[Abysall Hub] " .. Text)
-			end
-		end
-
-		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([=[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
-if Success and type(Source) == "string" then
-  local Chunk = loadstring(Source)
-  if type(Chunk) == "function" then Chunk() end
-end]=]) end
-
-		SendCaption("Joining a run...")
-		RemotesFolder.CreateElevator:FireServer({
-			Mods = {},
-			Settings = {},
-			Destination = "Hotel",
-			FriendsOnly = false,
-			MaxPlayers = "1"
-		})
-		
-	]==]) end
-	RemotesFolder.Lobby:FireServer()
+	QueueRun()
+	local LobbyRemote = RemotesFolder:FindFirstChild("Lobby")
+	if not LobbyRemote then
+		warn("[Abysall Hub] DeathFarm stopped: lobby remote is unavailable.")
+		return
+	end
+	LobbyRemote:FireServer()
 	return
 end
 
 if game.PlaceId ~= 6839171747 then
-	if QueueTeleport then QueueTeleport([==[
-		local RemotesFolder = game:GetService("ReplicatedStorage").RemotesFolder
-		local function SendCaption(Text)
-			if firesignal then
-				firesignal(RemotesFolder.Caption.OnClientEvent, "[Abysall Hub] " .. Text)
-			else
-				RemotesFolder.CaptionClient:Fire("[Abysall Hub] " .. Text)
-			end
-		end
-
-		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([=[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
-if Success and type(Source) == "string" then
-  local Chunk = loadstring(Source)
-  if type(Chunk) == "function" then Chunk() end
-end]=]) end
-
-		SendCaption("Joining a run...")
-		RemotesFolder.CreateElevator:FireServer({
-			Mods = {},
-			Settings = {},
-			Destination = "Hotel",
-			FriendsOnly = false,
-			MaxPlayers = "1"
-		})
-		
-	]==]) end
-	Services.TeleportService:Teleport(6516141723)
+	QueueRun()
+	local Success, ErrorMessage = pcall(function()
+		Services.TeleportService:Teleport(6516141723)
+	end)
+	if not Success then
+		warn("[Abysall Hub] DeathFarm could not return to the lobby: " .. tostring(ErrorMessage))
+	end
 	return
 end
 
