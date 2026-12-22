@@ -5285,7 +5285,7 @@ Toggles.DisableGlitchJumpscare:OnChanged(function(Value)
 	Modules.Glitch.Name = Value and "Glitch_Disabled" or "Glitch"
 end)
 Toggles.DisableTimothyJumpscare:OnChanged(function(Value)
-	Modules.SpiderJumpscare.Name = Value and "SpiderJumpscare_Disabled" or "SpiderJumpscare"
+	if Modules.SpiderJumpscare then Modules.SpiderJumpscare.Name = Value and "SpiderJumpscare_Disabled" or "SpiderJumpscare" end
 end)
 Toggles.DisableVoidJumpscare:OnChanged(function(Value)
 	if Modules.Void then Modules.Void.Name = Value and "Void_Disabled" or "Void" end
@@ -7482,7 +7482,7 @@ Functions.HandleObject = function(Object)
 	end
 	local function WaitForObjectChild(Parent, ChildName, Timeout)
 		local Deadline = os.clock() + (Timeout or 5)
-		while IsCurrentObjectWork() and Parent:IsDescendantOf(Object) and os.clock() < Deadline do
+		while Parent and IsCurrentObjectWork() and (Parent == Object or Parent:IsDescendantOf(Object) or Object:IsDescendantOf(Parent)) and os.clock() < Deadline do
 			local Child = Parent:FindFirstChild(ChildName)
 			if Child then return Child end
 			task.wait(0.1)
@@ -7580,38 +7580,48 @@ Functions.HandleObject = function(Object)
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Hint Paper", Color = Options.ObjectiveESPColor.Value }, true) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "MinesAnchor" then
-		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Anchor [" .. Object:WaitForChild("Sign").TextLabel.Text .. "]", Color = Options.ObjectiveESPColor.Value }, true) end
+		local Sign = WaitForObjectChild(Object, "Sign")
+		local SignLabel = Sign and Sign:FindFirstChild("TextLabel")
+		if Toggles.ObjectiveESPToggle.Value and SignLabel then Functions.AddESP({ Object = Object, Text = "Anchor [" .. SignLabel.Text .. "]", Color = Options.ObjectiveESPColor.Value }, true) end
 		Object:GetAttributeChangedSignal("Activated"):Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end)
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "WaterPump" then
-		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object:WaitForChild("Wheel"), Text = "Water Pump", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object:WaitForChild("Wheel").Sound.Played:Once(function()
+		local Wheel = WaitForObjectChild(Object, "Wheel")
+		if not Wheel then return end
+		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Wheel, Text = "Water Pump", Color = Options.ObjectiveESPColor.Value }, true) end
+		Wheel.Sound.Played:Once(function()
 			Object:SetAttribute("Abysall_Completed", true)
 
-			Functions.RemoveESP(Object.Wheel)
-			Functions.BlacklistESP(Object.Wheel)
+			Functions.RemoveESP(Wheel)
+			Functions.BlacklistESP(Wheel)
 		end)
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "CringlePresent" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Present", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object:WaitForChild("ToolProp").Highlight:Destroy()
+		local ToolProp = WaitForObjectChild(Object, "ToolProp")
+		local Highlight = ToolProp and ToolProp:FindFirstChild("Highlight")
+		if Highlight then Highlight:Destroy() end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "LeverForGate" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Lever", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object:WaitForChild("Main").SoundToPlay.Played:Once(function()
+		local Main = WaitForObjectChild(Object, "Main")
+		local Sound = Main and Main:FindFirstChild("SoundToPlay")
+		if Sound then Sound.Played:Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
-		end)
+		end) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "VineGuillotine" then
-		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object.Lever, Text = "Vine Lever", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object.Lever:WaitForChild("ActivateEventPrompt"):GetAttributeChangedSignal("Interactions"):Once(function()
+		local Lever = Object:FindFirstChild("Lever")
+		if Toggles.ObjectiveESPToggle.Value and Lever then Functions.AddESP({ Object = Lever, Text = "Vine Lever", Color = Options.ObjectiveESPColor.Value }, true) end
+		local ActivatePrompt = Lever and WaitForObjectChild(Lever, "ActivateEventPrompt")
+		if ActivatePrompt then ActivatePrompt:GetAttributeChangedSignal("Interactions"):Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
-		end)
+		end) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "MandrakeLive" then
 		if Toggles.ObjectiveESPToggle.Value and Options.EntityESPOptions.Value["Mandrake Hole"] then Functions.AddESP({ Object = Object.Hole, Text = "Mandrake Hole", Color = Options.EntityESPColor.Value }, true) end
@@ -7632,24 +7642,32 @@ Functions.HandleObject = function(Object)
 		end)
 	elseif Name == "FuseObtain" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Generator Fuse", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object:WaitForChild("Hitbox").FuseModel:GetPropertyChangedSignal("LocalTransparencyModifier"):Once(function()
+		local Hitbox = WaitForObjectChild(Object, "Hitbox")
+		local FuseModel = Hitbox and Hitbox:FindFirstChild("FuseModel")
+		if FuseModel then FuseModel:GetPropertyChangedSignal("LocalTransparencyModifier"):Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
-		end)
+		end) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "MinesGateButton" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Button", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object.Parent:WaitForChild("MinesGate").Main.SoundOpen.Played:Once(function()
+		local MinesGate = Object.Parent and WaitForObjectChild(Object.Parent, "MinesGate")
+		local GateMain = MinesGate and MinesGate:FindFirstChild("Main")
+		local SoundOpen = GateMain and GateMain:FindFirstChild("SoundOpen")
+		if SoundOpen then SoundOpen.Played:Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
-		end)
+		end) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "GardenGateButton" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Button", Color = Options.ObjectiveESPColor.Value }, true) end
-		Object.Parent:WaitForChild("GardenGate").Collision.Sound.Played:Once(function()
+		local GardenGate = Object.Parent and WaitForObjectChild(Object.Parent, "GardenGate")
+		local Collision = GardenGate and GardenGate:FindFirstChild("Collision")
+		local Sound = Collision and Collision:FindFirstChild("Sound")
+		if Sound then Sound.Played:Once(function()
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
-		end)
+		end) end
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "Ladder" then
 		if Toggles.LadderESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Ladder", Color = Options.LadderESPColor.Value }, true) end
@@ -7950,7 +7968,10 @@ Functions.HandleObject = function(Object)
 		table.insert(Objects.Currency, Object)
 	elseif Name == "GiggleCeiling" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Giggle"] then Functions.AddESP({ Object = Object, Text = "Giggle", Color = Options.EntityESPColor.Value }, true) end
-		if Toggles.BypassGiggle.Value then Object:WaitForChild("Hitbox").CanTouch = false end
+		if Toggles.BypassGiggle.Value then
+			local Hitbox = WaitForObjectChild(Object, "Hitbox")
+			if Hitbox then Hitbox.CanTouch = false end
+		end
 		table.insert(Objects.Entities, Object)
 	elseif Name == "GloomPile" then
 		if Toggles.BypassGloombatEggs.Value then
@@ -7990,7 +8011,8 @@ Functions.HandleObject = function(Object)
 	elseif Name == "DoorFake" or Name == "FakeDoor" then
 		if Object.Parent and Object:FindFirstChild("Hidden") then
 			if Toggles.BypassDupe.Value then
-				Object:WaitForChild("Hidden").CanTouch = false
+				local Hidden = WaitForObjectChild(Object, "Hidden")
+				if Hidden then Hidden.CanTouch = false end
 				local Lock = Object:FindFirstChild("Lock")
 				if Lock and Lock:FindFirstChild("UnlockPrompt") then Lock.UnlockPrompt.Enabled = false end
 			end
@@ -8001,8 +8023,8 @@ Functions.HandleObject = function(Object)
 		end
 	elseif Name == "SideroomSpace" then
 		if Toggles.BypassVacuum.Value then
-			Object:WaitForChild("Collision").CanCollide = true
-			Object:WaitForChild("Collision").CanTouch = false
+			local Collision = WaitForObjectChild(Object, "Collision")
+			if Collision then Collision.CanCollide = true Collision.CanTouch = false end
 		end
 		table.insert(Objects.Entities, Object)
 	elseif Name == "Snare" then
@@ -8016,9 +8038,12 @@ Functions.HandleObject = function(Object)
 		table.insert(Connections, Connection)
 		table.insert(Objects.Entities, Object)
 
-		if Object:FindFirstChild("Snare") then
-			Object:WaitForChild("Snare"):WaitForChild("Roots").Transparency = 1
-			Object:WaitForChild("Snare"):WaitForChild("SnareBase").Transparency = 1
+		local SnareModel = Object:FindFirstChild("Snare")
+		if SnareModel then
+			local Roots = WaitForObjectChild(SnareModel, "Roots")
+			local SnareBase = WaitForObjectChild(SnareModel, "SnareBase")
+			if Roots then Roots.Transparency = 1 end
+			if SnareBase then SnareBase.Transparency = 1 end
 		end
 		if Object:FindFirstChild("Void") then
 			Object.Void.Transparency = 0
@@ -8064,7 +8089,8 @@ Functions.HandleObject = function(Object)
 			for _, Part in Object:GetDescendants() do
 				if Part:IsA("BasePart") then Part.CanCollide = false Part.CanTouch = false end
 			end
-			Object:WaitForChild("Humanoid").Health = 0
+			local EntityHumanoid = WaitForObjectChild(Object, "Humanoid")
+			if EntityHumanoid then EntityHumanoid.Health = 0 end
 		end
 	elseif Name == "GrumbleRig" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Grumble"] then Functions.AddESP({ Object = Object, Text = "Grumble", Color = Options.EntityESPColor.Value }, true) end
@@ -8129,7 +8155,11 @@ Functions.HandleObject = function(Object)
 			Functions.Notify({ Title = "Interact with the breaker box.", Body = "It will be automatically solved." })
 			Globals.BreakerBoxNotified = true
 		end
-		Connections.BreakerConnection = Object:WaitForChild("SurfaceGui").Frame.Code:GetPropertyChangedSignal("Text"):Connect(function()
+		local SurfaceGui = WaitForObjectChild(Object, "SurfaceGui")
+		local Frame = SurfaceGui and SurfaceGui:FindFirstChild("Frame")
+		local Code = Frame and Frame:FindFirstChild("Code")
+		if not Code then return end
+		Connections.BreakerConnection = Code:GetPropertyChangedSignal("Text"):Connect(function()
 			if Toggles.AutoBreakerBox.Value then
 				if not Globals.BreakerBoxStartNotified and (Floor == "Fools" or Floor == "OldHotel") then
 					Functions.Notify({ Title = "Attempting to solve the breaker box.", Body = "Please wait." })
