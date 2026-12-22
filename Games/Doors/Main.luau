@@ -7434,14 +7434,12 @@ Functions.HandleObject = function(Object)
 		end
 	end
 	if not IsCurrentObjectWork() then return end
-	for _, Room in CurrentRooms:GetChildren() do
-		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
-		if Object:IsDescendantOf(Room) then
-			Object:SetAttribute("ParentRoom", tonumber(Room.Name))
-			break
-		end
-		task.wait()
-		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
+	local Room = Object
+	while Room and Room.Parent ~= CurrentRooms do
+		Room = Room.Parent
+	end
+	if Room and Room.Parent == CurrentRooms then
+		Object:SetAttribute("ParentRoom", tonumber(Room.Name))
 	end
 
 	if Object.Parent == CurrentRooms then
