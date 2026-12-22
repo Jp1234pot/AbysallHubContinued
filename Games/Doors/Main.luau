@@ -1275,6 +1275,7 @@ Functions.AddESP = function(ESPOptions, RoomBased)
 
 		Object.Destroying:Once(function()
         RoomConnection:Disconnect()
+        if ESPConnections[Object] == RoomConnection then ESPConnections[Object] = nil end
         LastESPColor[Object] = nil
         if Abysall then
 				Abysall.ESPLibrary:RemoveESP(Object)
@@ -5132,7 +5133,7 @@ Toggles.RemoveScreech:OnChanged(function(Value)
 	end
 end)
 Toggles.RemoveHalt:OnChanged(function(Value)
-	Modules.Shade.Name = Value and "Shade_Disabled" or "Shade"
+	if Modules.Shade then Modules.Shade.Name = Value and "Shade_Disabled" or "Shade" end
 end)
 Toggles.RemoveA90:OnChanged(function(Value)
 	if Modules.A90 then
@@ -5231,13 +5232,27 @@ end)
 Toggles.RemoveCutscenes:OnChanged(function(Value)
     local Cutscenes = Globals.MainUI.Initiator.Main_Game.RemoteListener.Cutscenes
     for _, Object in pairs(Cutscenes:GetChildren()) do
-        if table.find(CutsceneNames, Object.Name) and Object:IsA("ModuleScript") or table.find(CutsceneNames, Object:GetAttribute("OriginalName")) and Object:IsA("ModuleScript") then
-            Object.Name = (Value and Object.Name .. "_Disabled" or Object:GetAttribute("OriginalName"))
+        if Object:IsA("ModuleScript") then
+            local OriginalName = Object:GetAttribute("OriginalName")
+            local CutsceneName = OriginalName or (table.find(CutsceneNames, Object.Name) and Object.Name)
+            if Value and CutsceneName then
+                Object:SetAttribute("OriginalName", CutsceneName)
+                Object.Name = CutsceneName .. "_Disabled"
+            elseif not Value and OriginalName then
+                Object.Name = OriginalName
+            end
         end
     end
     for _, Object in pairs(FloorReplicated:GetChildren()) do
-        if table.find(CutsceneNames, Object.Name) and Object:IsA("ModuleScript") or table.find(CutsceneNames, Object:GetAttribute("OriginalName")) and Object:IsA("ModuleScript") then
-            Object.Name = (Value and Object.Name .. "_Disabled" or Object:GetAttribute("OriginalName"))
+        if Object:IsA("ModuleScript") then
+            local OriginalName = Object:GetAttribute("OriginalName")
+            local CutsceneName = OriginalName or (table.find(CutsceneNames, Object.Name) and Object.Name)
+            if Value and CutsceneName then
+                Object:SetAttribute("OriginalName", CutsceneName)
+                Object.Name = CutsceneName .. "_Disabled"
+            elseif not Value and OriginalName then
+                Object.Name = OriginalName
+            end
         end
     end
 end)
@@ -5282,7 +5297,7 @@ Groupboxes.Visuals_Effects:AddToggle("DisableFiredampEffect",    { Text = "Disab
 Groupboxes.Visuals_Effects:AddToggle("DisableEntityJumpscares",  { Text = "Disable Entity Jumpscares",  Default = false, Tooltip = "Disables jumpscares from entities like Rush and Ambush." })
 
 Toggles.DisableGlitchJumpscare:OnChanged(function(Value)
-	Modules.Glitch.Name = Value and "Glitch_Disabled" or "Glitch"
+	if Modules.Glitch then Modules.Glitch.Name = Value and "Glitch_Disabled" or "Glitch" end
 end)
 Toggles.DisableTimothyJumpscare:OnChanged(function(Value)
 	if Modules.SpiderJumpscare then Modules.SpiderJumpscare.Name = Value and "SpiderJumpscare_Disabled" or "SpiderJumpscare" end
