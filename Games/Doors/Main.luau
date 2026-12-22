@@ -110,6 +110,11 @@ local RemoveScreechWorker
 local SkipCutscenesHalloweenWorker
 local RemoveFogHalloweenWorker
 local DroppedItemValueWorker
+local SkipSeekMinesWorker
+local SkipSeekMinesGeneration = 0
+local DamSeekWorker
+local DamSeekCutsceneConnection
+local DamSeekGeneration = 0
 
 -- archives and stairwell locals
 local TimeShowerSourceLabel
@@ -1729,7 +1734,6 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 	if not Value or Floor ~= "Hotel" or Unloading then return end
 
 	SkipSeekHotelWorker = task.spawn(function()
-		print("started")
 
 		local currentRooms
 
@@ -1741,14 +1745,10 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 			task.wait()
 		until currentRooms
 
-		print("got currentrooms")
-
 		local lastTriggerRoom = nil
 
 		while Toggles.SkipSeekHotel.Value and Floor == "Hotel" and not Unloading do
 			local triggerRoom = nil
-
-			print("waiting for trigger")
 
 			repeat
 				if not Toggles.SkipSeekHotel.Value or Floor ~= "Hotel" then
@@ -1764,7 +1764,6 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 						local trigger = room:WaitForChild("TriggerEventCollision", 0.5)
 						if trigger then
 							triggerRoom = currentRoomNum
-							print("found trigger in", triggerRoom)
 						end
 					end
 				end
@@ -1778,7 +1777,6 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 
 			while Toggles.SkipSeekHotel.Value and Floor == "Hotel" and not Unloading do
 				roomNum += 1
-				print("looking for room", roomNum)
 
 				local room
 				repeat
@@ -1790,15 +1788,12 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 					task.wait()
 				until room
 
-				print("found room", roomNum)
-
 				local hasSeekArm = false
 				local assets = room:FindFirstChild("Assets")
 				if assets then
 					for _, child in ipairs(assets:GetChildren()) do
 						if child.Name == "Seek_Arm" then
 							hasSeekArm = true
-							print("found seek arm")
 							break
 						end
 					end
@@ -1813,8 +1808,6 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 					task.wait()
 				until door
 
-				print("found door, teleporting")
-
 				repeat
 					if not Toggles.SkipSeekHotel.Value or Floor ~= "Hotel" then
 						return
@@ -1825,14 +1818,10 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 					task.wait()
 				until door:GetAttribute("Opened") == true
 
-				print("door opened")
-
 				if hasSeekArm then
 					if not Character then
 						return
 					end
-
-					print("voiding")
 
 					local voidCFrame = Character:GetPivot() + Vector3.new(0, -2500, 0)
 
@@ -1856,8 +1845,6 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 						Character:PivotTo(voidCFrame)
 						task.wait()
 					end
-
-					print("done voiding")
 					break
 				end
 			end
@@ -3546,7 +3533,7 @@ Toggles.AntiRansom:OnChanged(function(Value)
 	AntiRansom_Connection = workspace.ChildAdded:Connect(function(Child)
 		if Child.Name == "Ransom" and Toggles.AntiRansom.Value then
 			Child:Destroy()
-			print("Ransom gone hehehehehehehehe")
+			
 		end
 	end)
 end)
@@ -5214,7 +5201,10 @@ Groupboxes.Visuals_Camera:AddSlider("ViewmodelOffsetZ", { Text = "Z Offset", Min
 
 Toggles.AmbientToggle:AddColorPicker("AmbientColor", { Text = "Ambient", Default = Color3.fromRGB(255, 255, 255), Transparency = 0 })
 Toggles.AmbientToggle:OnChanged(function(Value)
-	local OldAmbient = CurrentRooms:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom"))):GetAttribute("Ambient")
+	local CurrentRoom = CurrentRooms:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom")))
+	if not CurrentRoom then return end
+	local OldAmbient = CurrentRoom:GetAttribute("Ambient")
+	if not Value and not OldAmbient then return end
 	Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), {
 		Ambient = Value and Options.AmbientColor.Value or OldAmbient
 	}):Play()
@@ -5959,15 +5949,16 @@ Groupboxes.Floors_Automation:AddToggle("SkipSeekMines", {
 })
 
 Toggles.SkipSeekMines:OnChanged(function(Value)
-	if Value then
-		if Floor ~= "Mines" then
-			return
-		end
-		task.spawn(function()
+	SkipSeekMinesGeneration += 1
+	CancelOwnedWorker(SkipSeekMinesWorker)
+	SkipSeekMinesWorker = nil
+	if not Value or Floor ~= "Mines" or Unloading then return end
+	local Generation = SkipSeekMinesGeneration
+	SkipSeekMinesWorker = task.spawn(function()
 			local MinesSkipSeekCurrentRooms
 
 			repeat
-				if not Toggles.SkipSeekMines.Value then
+				if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 					return
 				end
 
@@ -5978,7 +5969,7 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 			local MinesSkipSeekStartRoom
 
 			repeat
-				if not Toggles.SkipSeekMines.Value then
+				if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 					return
 				end
 
@@ -5994,7 +5985,7 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 			local MinesSkipSeekStartDoor
 
 			repeat
-				if not Toggles.SkipSeekMines.Value then
+				if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 					return
 				end
 
@@ -6003,7 +5994,7 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 			until MinesSkipSeekStartDoor
 
 			repeat
-				if not Toggles.SkipSeekMines.Value then
+				if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 					return
 				end
 
@@ -6018,14 +6009,14 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 				43, 44, 45, 46, 47, 48, 49,
 				78, 79, 80, 81, 82, 83
 			}) do
-				if not Toggles.SkipSeekMines.Value then
+				if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 					return
 				end
 
 				local MinesSkipSeekRoom
 
 				repeat
-					if not Toggles.SkipSeekMines.Value then
+					if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 						return
 					end
 
@@ -6043,7 +6034,7 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 				local MinesSkipSeekDoor
 
 				repeat
-					if not Toggles.SkipSeekMines.Value then
+					if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 						return
 					end
 
@@ -6052,7 +6043,7 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 				until MinesSkipSeekDoor
 
 				repeat
-					if not Toggles.SkipSeekMines.Value then
+					if not Toggles.SkipSeekMines.Value or Generation ~= SkipSeekMinesGeneration or Unloading then
 						return
 					end
 
@@ -6396,68 +6387,70 @@ end)
 
 Groupboxes.Floors_Completion = Tabs.Floors:AddRightGroupbox("Completion")
 Groupboxes.Floors_Completion:AddButton({
-    Text = "Auto Complete Dam Seek",
-    Tooltip = "Automatically teleports to and interacts with each water pump.",
-    Func = function()
-        if LatestRoom.Value < 100 or Floor ~= "Mines" then
-            Functions.Notify({Title = "You must be in Room 200 to do this."})
-            return
-        end
+	Text = "Auto Complete Dam Seek",
+	Tooltip = "Automatically teleports to and interacts with each water pump.",
+	Func = function()
+		if LatestRoom.Value < 100 or Floor ~= "Mines" or Unloading then
+			Functions.Notify({Title = "You must be in Room 200 to do this."})
+			return
+		end
 
-		local IsCutscene = false
-		local CutsceneConnection = RemotesFolder.Cutscene.OnClientEvent:Connect(function()
-			IsCutscene = true
-			task.wait(7)
-			IsCutscene = false
-		end)
+		DamSeekGeneration += 1
+		local Generation = DamSeekGeneration
+		CancelOwnedWorker(DamSeekWorker)
+		if DamSeekCutsceneConnection then
+			DamSeekCutsceneConnection:Disconnect()
+			DamSeekCutsceneConnection = nil
+		end
 
-        local function GetNextPump()
-            local Highest = {
-                Height = -69420,
-                Object = nil
-            }
-            for _, Object in pairs(Objects.Objectives) do
-                if Object.Name == "WaterPump" and Object:GetAttribute("Abysall_Completed") ~= true then
-                    if Object.PrimaryPart and Object.PrimaryPart.Position.Y > Highest.Height then
-                        Highest.Object = Object
-                        Highest.Height = Object.PrimaryPart.Position.Y
-                    end
-                end
-            end
-            return Highest.Object
-        end
+		DamSeekWorker = task.spawn(function()
+			local IsCutscene = false
+			DamSeekCutsceneConnection = RemotesFolder.Cutscene.OnClientEvent:Connect(function()
+				IsCutscene = true
+				task.delay(7, function()
+					if Generation == DamSeekGeneration and not Unloading then IsCutscene = false end
+				end)
+			end)
 
-        local function HandlePump(Pump)
-
-            while task.wait(0.1) and not Unloading do
-				if IsCutscene then
-					continue
+			local function GetNextPump()
+				local Highest = { Height = -69420, Object = nil }
+				for _, Object in pairs(Objects.Objectives) do
+					if Object.Name == "WaterPump" and Object:GetAttribute("Abysall_Completed") ~= true
+						and Object.PrimaryPart and Object.PrimaryPart.Position.Y > Highest.Height then
+						Highest.Object = Object
+						Highest.Height = Object.PrimaryPart.Position.Y
+					end
 				end
+				return Highest.Object
+			end
 
-                Character:PivotTo(Pump:GetPivot())
+			local function HandlePump(Pump)
+				while task.wait(0.1) and Generation == DamSeekGeneration and not Unloading do
+					if IsCutscene then continue end
+					if not Pump.Parent or Pump:GetAttribute("Abysall_Completed") then break end
+					local CurrentCharacter = LocalPlayer.Character
+					if CurrentCharacter then CurrentCharacter:PivotTo(Pump:GetPivot()) end
+					local Prompt = Pump:FindFirstChild("ValvePrompt", true)
+					if Prompt then Functions.ForceFirePrompt(Prompt) end
+				end
+			end
 
-                local Prompt = Pump:FindFirstChild("ValvePrompt", true)
-                if Prompt then
-                    Functions.ForceFirePrompt(Prompt)
-                end
+			Functions.Notify({Title = "Attempting to complete the valves.", Body = "Please wait."})
+			while task.wait(0.1) and Generation == DamSeekGeneration and not Unloading do
+				local Pump = GetNextPump()
+				if Pump then HandlePump(Pump) else break end
+			end
 
-                if Pump:GetAttribute("Abysall_Completed") then
-                    break
-                end
-            end
-        end
-
-        Functions.Notify({Title = "Attempting to complete the valves.", Body = "Please wait."})
-        while task.wait(0.1) and not Unloading do
-            local Pump = GetNextPump()
-            if Pump then
-                HandlePump(Pump)
-            else
-                break
-            end
-        end
-        Functions.Notify({Title = "Successfully completed the valves."})
-    end
+			if Generation == DamSeekGeneration then
+				if DamSeekCutsceneConnection then
+					DamSeekCutsceneConnection:Disconnect()
+					DamSeekCutsceneConnection = nil
+				end
+				DamSeekWorker = nil
+				if not Unloading then Functions.Notify({Title = "Successfully completed the valves."}) end
+			end
+		end)
+	end
 })
 
 Groupboxes.Floors_Completion:AddButton({
@@ -6895,7 +6888,7 @@ Functions.HandleCharacter = function(NewCharacter)
 	Modules.Dread           = UIModules:FindFirstChild("Dread")
 	Modules.SpiderJumpscare = UIModules.SpiderJumpscare
 
-	if Toggles.RemoveScreech.Value    then Modules.Screech.Name = "Screech_Disabled" print ("screech gone") end
+	if Toggles.RemoveScreech.Value    then Modules.Screech.Name = "Screech_Disabled"  end
 	if Toggles.RemoveA90.Value and Modules.A90   then Modules.A90.Name = "A90_Disabled" end
 	if Toggles.RemoveDread.Value and Modules.Dread then Modules.Dread.Name = "Dread_Disabled" end
 	if Toggles.DisableTimothyJumpscare.Value then Modules.SpiderJumpscare.Name = "SpiderJumpscare_Disabled" end
@@ -9120,6 +9113,12 @@ Library:OnUnload(function()
 	table.clear(PromptsToFire)
 	table.clear(PromptCooldown)
 	SafeUnloadStep(InvalidateAllIntervalWorkers)
+	DamSeekGeneration += 1
+	SkipSeekMinesGeneration += 1
+	if DamSeekCutsceneConnection then
+		SafeUnloadStep(function() DamSeekCutsceneConnection:Disconnect() end)
+		DamSeekCutsceneConnection = nil
+	end
 	SafeUnloadStep(CancelKnobFarmWorker)
 	SafeUnloadStep(CleanupCreakAggression)
 	SafeUnloadStep(StopTimeShower)
@@ -9133,7 +9132,7 @@ Library:OnUnload(function()
 	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
-	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker } do
+	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker, SkipSeekMinesWorker, DamSeekWorker } do
 		CancelFeatureWorker(Worker)
 	end
 	SafeUnloadStep(function()
