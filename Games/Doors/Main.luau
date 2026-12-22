@@ -105,7 +105,6 @@ end
 local AutoLibraryConnection
 local AutoLibraryRoomConnection
 local AutoBreakerRoomConnection
-local AutoBreakerRoomRoomConnection
 local SkipSeekHotelWorker
 local DisableStairwellCrusherWorker
 local DeleteStairwellCrusherWorker
@@ -465,6 +464,7 @@ local CurrentRooms
 local Drops = Services.Workspace:FindFirstChild("Drops")
 local GameData
 local Floor
+local FloorValue
 local LatestRoom
 local FinishedLoadingRoom
 local RunService = game:GetService("RunService")
@@ -842,6 +842,7 @@ local function ResolveStartupState()
 
 		if Ready then
 			GameData = CandidateGameData
+			FloorValue = CandidateFloor
 			Floor = CandidateFloor.Value
 			LatestRoom = CandidateLatestRoom
 			CurrentRooms = CandidateCurrentRooms
@@ -896,6 +897,33 @@ if Floor == "Hotel" and RemotesFolder.Name == "Bricks" then
 	Floor = "OldHotel"
 end
 
+local function SetPositionSpoof(Value)
+	if not RootPart or not Humanoid then return end
+	local AppliedRoot = Globals.PositionSpoofRoot
+	if Floor == "Fools" or Floor == "OldHotel" then
+		if AppliedRoot == RootPart then
+			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
+			Humanoid.HipHeight = Globals.PositionSpoofHipHeight or 2.396
+			Globals.PositionSpoofRoot = nil
+		end
+		return
+	end
+	if Value then
+		if AppliedRoot ~= RootPart then
+			Globals.PositionSpoofHipHeight = Humanoid.HipHeight
+			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -2.346, 0)
+			Humanoid.HipHeight = 0.05
+			Globals.PositionSpoofRoot = RootPart
+		end
+		local CrouchRemote = RemotesFolder and RemotesFolder:FindFirstChild("Crouch")
+		if CrouchRemote then CrouchRemote:FireServer(true, true) end
+	elseif AppliedRoot == RootPart then
+		RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
+		Humanoid.HipHeight = Globals.PositionSpoofHipHeight or 2.396
+		Globals.PositionSpoofRoot = nil
+	end
+end
+
 if not LiveModifiers then
 	LiveModifiers = Instance.new("Folder")
 end
@@ -903,6 +931,12 @@ end
 if not FloorReplicated then
 	FloorReplicated = Instance.new("Folder")
 end
+
+Connections.FloorChanged = FloorValue:GetPropertyChangedSignal("Value"):Connect(function()
+	Floor = FloorValue.Value
+	if Floor == "Hotel" and RemotesFolder.Name == "Bricks" then Floor = "OldHotel" end
+	if Toggles.PositionSpoof then SetPositionSpoof(Toggles.PositionSpoof.Value) end
+end)
 
 local FakeEvents = {
 	Screech = Instance.new("RemoteEvent"),
@@ -5038,20 +5072,7 @@ Groupboxes.Exploits_BypassRight:AddToggle("PositionSpoof", {
 Groupboxes.Exploits_BypassRight:AddToggle("CrouchSpoof", {
 	Text = "Crouch Spoof", Default = false, Tooltip = "Makes the game think you are always crouching."
 })
-Toggles.PositionSpoof:OnChanged(function(Value)
-	if not RootPart or not Humanoid then return end
-	if Floor ~= "Fools" and Floor ~= "OldHotel" then
-		if Value then
-			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -2.346, 0)
-			Humanoid.HipHeight = 0.05
-			local CrouchRemote = RemotesFolder and RemotesFolder:FindFirstChild("Crouch")
-			if CrouchRemote then CrouchRemote:FireServer(true, true) end
-		else
-			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
-			Humanoid.HipHeight = 2.396
-		end
-	end
-end)
+Toggles.PositionSpoof:OnChanged(SetPositionSpoof)
 Toggles.PositionSpoof:AddKeyPicker("PositionSpoof", {
 	Text = "Position Spoof", Default = "B", Mode = "Toggle", SyncToggleState = true
 })
@@ -6094,14 +6115,6 @@ Toggles.SkipSeekMines:OnChanged(function(Value)
 						Character:PivotTo(MinesSkipSeekVoidPivot)
 					end
 
-					for MinesSkipSeekVoidCount = 1, 12 do
-						Character:PivotTo(MinesSkipSeekVoidPivot)
-					end
-
-					for MinesSkipSeekVoidCount = 1, 12 do
-						Character:PivotTo(MinesSkipSeekVoidPivot)
-					end
-
 					task.wait(0.3)
 
 					for MinesSkipSeekVoidCount = 1, 6 do
@@ -6760,10 +6773,11 @@ else
 	ClientModules = Services.ReplicatedStorage.ClientModules
 end
 
+local EntityModules = ClientModules and ClientModules:FindFirstChild("EntityModules")
 Modules = {
-	Glitch         = ClientModules.EntityModules.Glitch,
-	Shade          = ClientModules.EntityModules.Shade,
-	Void           = ClientModules.EntityModules:FindFirstChild("Void"),
+	Glitch         = EntityModules and EntityModules:FindFirstChild("Glitch"),
+	Shade          = EntityModules and EntityModules:FindFirstChild("Shade"),
+	Void           = EntityModules and EntityModules:FindFirstChild("Void"),
 	SpiderJumpscare = nil,
 	A90            = nil,
 	Screech        = nil,
@@ -7274,10 +7288,6 @@ Functions.HandleCharacter = function(NewCharacter)
 			end
 		end
 
-		if (Toggles.CrouchSpoof.Value or Toggles.PositionSpoof.Value) and RemotesFolder:FindFirstChild("Crouch") then
-			RemotesFolder.Crouch:FireServer(true, true)
-		end
-
 		if Floor ~= "Fools" and Floor ~= "OldHotel" and not Camera:FindFirstChild("MinecartRig") then
 			RootPart.CanCollide = false
 		end
@@ -7450,11 +7460,8 @@ Functions.HandleCharacter = function(NewCharacter)
 	end)
 
 	task.wait(1)
-	if Toggles.PositionSpoof.Value and Floor ~= "Fools" and Floor ~= "OldHotel" then
-		RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -2.346, 0)
-		Humanoid.HipHeight = 0.05
-		RemotesFolder.Crouch:FireServer(true, true)
-	end
+	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent then return end
+	if Toggles.PositionSpoof.Value then SetPositionSpoof(true) end
 
 	local Jam = Globals.MainUI.Initiator.Main_Game.Health:FindFirstChild("Jam")
 	if Jam and Toggles.RemoveJamminMusic.Value then
@@ -9189,7 +9196,7 @@ Library:OnUnload(function()
 	local function CancelFeatureWorker(Worker)
 		if Worker then pcall(task.cancel, Worker) end
 	end
-	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection, AutoLibraryRoomConnection, AutoBreakerRoomRoomConnection } do
+	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection, AutoLibraryRoomConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
 	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker, SkipSeekMinesWorker, DamSeekWorker, AutoLibraryConnection, AutoBreakerRoomConnection } do
@@ -9332,10 +9339,10 @@ Library:OnUnload(function()
 	end)
 
 	SafeUnloadStep(function()
+		SetPositionSpoof(false)
 		if Humanoid then
 			Humanoid.WalkSpeed = Functions.GetCurrentSpeed()
 			Humanoid.JumpPower = 5
-			Humanoid.HipHeight = 2.367
 		end
 	end)
 
