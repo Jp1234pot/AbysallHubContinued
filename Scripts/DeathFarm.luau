@@ -35,6 +35,20 @@ local LocalPlayer = Services.Players.LocalPlayer
 local RemotesFolder = Services.ReplicatedStorage:FindFirstChild("RemotesFolder")
 local GameData = Services.ReplicatedStorage:FindFirstChild("GameData")
 
+local function FireRemote(Name, ...)
+	local Remote = RemotesFolder and RemotesFolder:FindFirstChild(Name)
+	if not Remote or type(Remote.FireServer) ~= "function" then
+		warn("[Abysall Hub] DeathFarm remote unavailable: " .. Name)
+		return false
+	end
+
+	local Success, ErrorMessage = pcall(Remote.FireServer, Remote, ...)
+	if not Success then
+		warn("[Abysall Hub] DeathFarm remote failed (" .. Name .. "): " .. tostring(ErrorMessage))
+	end
+	return Success
+end
+
 local function SendCaption(Text)
 	if not RemotesFolder then
 		return false
@@ -64,7 +78,7 @@ end
 if game.PlaceId == 6516141723 then
 	SendCaption("Joining a run...")
 	QueueRun()
-	RemotesFolder.CreateElevator:FireServer({
+	FireRemote("CreateElevator", {
 		Mods = {},
 		Settings = {},
 		Destination = "Hotel",
@@ -82,7 +96,7 @@ if Floor and Floor.Value ~= "Hotel" then
 		warn("[Abysall Hub] DeathFarm stopped: lobby remote is unavailable.")
 		return
 	end
-	LobbyRemote:FireServer()
+	FireRemote("Lobby")
 	return
 end
 
@@ -106,7 +120,7 @@ end
 if #CurrentRooms:GetChildren() > 1 or LocalPlayer.Character then
 	SendCaption("Run has already started, joining a new run for best experience...")
 	if QueueTeleport then QueueTeleport(TeleportCode) end
-	RemotesFolder.PlayAgain:FireServer()
+	FireRemote("PlayAgain")
 	return
 end
 
@@ -123,7 +137,7 @@ end
 
 if MainUI:FindFirstChild("ItemShop") then
 	MainUI.ItemShop.Visible = false
-	RemotesFolder.PreRunShop:FireServer({}, true)
+	FireRemote("PreRunShop", {}, true)
 end
 
 task.wait(1)
@@ -252,7 +266,7 @@ if not Died then
 		warn("[Abysall Hub] DeathFarm stopped: death remote is unavailable.")
 		return
 	end
-	Underwater:FireServer(true)
+	FireRemote("Underwater", true)
 end
 
 local DeathDeadline = os.clock() + 120
@@ -265,5 +279,5 @@ if LocalPlayer:GetAttribute("Alive") ~= false then
 end
 
 SendCaption("Player has died, joining a new run...")
-RemotesFolder.PlayAgain:FireServer()
+FireRemote("PlayAgain")
 QueueRun()
