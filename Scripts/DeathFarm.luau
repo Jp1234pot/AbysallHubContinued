@@ -27,7 +27,6 @@ end
 
 local LocalPlayer = Services.Players.LocalPlayer
 local RemotesFolder = Services.ReplicatedStorage:FindFirstChild("RemotesFolder")
-local CurrentRooms = Services.Workspace:FindFirstChild("CurrentRooms")
 local GameData = Services.ReplicatedStorage:FindFirstChild("GameData")
 
 local function SendCaption(Text)
@@ -134,8 +133,9 @@ end]=]) end
 	return
 end
 
+local CurrentRooms = Services.Workspace:WaitForChild("CurrentRooms", 30)
 if not CurrentRooms then
-	warn("[Abysall Hub] DeathFarm stopped: CurrentRooms is unavailable.")
+	warn("[Abysall Hub] DeathFarm stopped: CurrentRooms did not load.")
 	return
 end
 
@@ -150,7 +150,12 @@ while #CurrentRooms:GetChildren() < 1 or not LocalPlayer.Character do
 	task.wait(1)
 end
 
-local MainUI = LocalPlayer.PlayerGui:WaitForChild("MainUI", 9e9)
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 30)
+local MainUI = PlayerGui and PlayerGui:WaitForChild("MainUI", 30)
+if not MainUI then
+	warn("[Abysall Hub] DeathFarm stopped: MainUI did not load.")
+	return
+end
 
 if MainUI:FindFirstChild("ItemShop") then
 	MainUI.ItemShop.Visible = false
