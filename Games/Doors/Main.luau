@@ -7401,7 +7401,7 @@ Functions.HandleObject = function(Object)
 			and typeof(Object) == "Instance" and Object:IsDescendantOf(Services.Workspace)
 	end
 	local function WaitForObjectChild(Parent, ChildName)
-		while IsCurrentObjectWork() do
+		while IsCurrentObjectWork() and Parent:IsDescendantOf(Object) do
 			local Child = Parent:FindFirstChild(ChildName)
 			if Child then return Child end
 			task.wait(0.1)
