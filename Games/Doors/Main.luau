@@ -1723,7 +1723,7 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 
 		local lastTriggerRoom = nil
 
-		while Toggles.SkipSeekHotel.Value and Floor == "Hotel" do
+		while Toggles.SkipSeekHotel.Value and Floor == "Hotel" and not Unloading do
 			local triggerRoom = nil
 
 			print("waiting for trigger")
@@ -1754,7 +1754,7 @@ Toggles.SkipSeekHotel:OnChanged(function(Value)
 
 			local roomNum = triggerRoom
 
-			while Toggles.SkipSeekHotel.Value and Floor == "Hotel" do
+			while Toggles.SkipSeekHotel.Value and Floor == "Hotel" and not Unloading do
 				roomNum += 1
 				print("looking for room", roomNum)
 
@@ -1882,7 +1882,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 			return tonumber(AutoLibraryLocalPlayer:GetAttribute("CurrentRoom")) == 50
 		end
 
-		while AutoLibraryEnabled and not AutoLibraryIsActuallyInRoom50() do
+		while AutoLibraryEnabled and not AutoLibraryIsActuallyInRoom50() and not Unloading do
 			task.wait(0.05)
 		end
 
@@ -2228,8 +2228,8 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 			end
 		end
 
-		while AutoBreakerRoomEnabled do
-			while AutoBreakerRoomEnabled and not AutoBreakerRoomIsActuallyInRoom100() do
+		while AutoBreakerRoomEnabled and not Unloading do
+			while AutoBreakerRoomEnabled and not AutoBreakerRoomIsActuallyInRoom100() and not Unloading do
 				task.wait(0.1)
 			end
 
@@ -2239,7 +2239,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 
 			local AutoBreakerRoomPoles = {}
 
-			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() do
+			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() and not Unloading do
 				AutoBreakerRoomPoles = {}
 
 				for _, AutoBreakerRoomDescendant in ipairs(AutoBreakerRoom100:GetDescendants()) do
@@ -2337,7 +2337,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 
 			local AutoBreakerRoomBreakerOffset = CFrame.new(0, -1.8, 0)
 
-			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() do
+			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() and not Unloading do
 				if AutoBreakerRoomElevatorBreakerEmpty:FindFirstChild("BreakerSwitchInBox") then
 					break
 				end
@@ -2378,7 +2378,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 			if AutoBreakerRoomWeb then
 				local AutoBreakerRoomEndTime = os.clock() + AutoBreakerRoomWebDuration
 
-				while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() and os.clock() < AutoBreakerRoomEndTime do
+				while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() and os.clock() < AutoBreakerRoomEndTime and not Unloading do
 					local AutoBreakerRoomHRP = AutoBreakerRoomGetHRP()
 					local AutoBreakerRoomCF = AutoBreakerRoomGetObjectCFrame(AutoBreakerRoomWeb)
 
@@ -2390,7 +2390,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 				end
 			end
 
-			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() do
+			while AutoBreakerRoomEnabled and AutoBreakerRoomIsActuallyInRoom100() and not Unloading do
 				task.wait(0.5)
 			end
 		end
@@ -2446,7 +2446,7 @@ local function AutoHotelWaitForEntities(AutoHotelSeconds)
 
 	task.wait(AutoHotelSeconds or 5)
 
-	while AutoHotelIsEntityPresent() do
+	while AutoHotelIsEntityPresent() and not Unloading do
 		task.wait(0.15)
 	end
 end
@@ -2514,7 +2514,7 @@ local function AutoHotelHandleKey(AutoHotelRoomNum)
 	if not AutoHotelKeyObtain then return false end
 
 	local AutoHotelDeadline = os.clock() + 12
-	while Toggles.AutoHotel.Value and os.clock() < AutoHotelDeadline do
+	while Toggles.AutoHotel.Value and os.clock() < AutoHotelDeadline and not Unloading do
 		if AutoHotelCurrentRooms:FindFirstChild(tostring(AutoHotelRoomNum)) ~= AutoHotelRoom
 			or AutoHotelRoom.Parent ~= AutoHotelCurrentRooms
 			or AutoHotelRoom:FindFirstChild("Door") ~= AutoHotelDoor
@@ -2580,7 +2580,7 @@ local function AutoHotelRunLibrary()
 		return tonumber(LocalPlayer:GetAttribute("CurrentRoom")) == 50
 	end
 
-	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and not AutoHotelIsActuallyInRoom50() do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and not AutoHotelIsActuallyInRoom50() and not Unloading do
 		task.wait(0.1)
 	end
 	if not Toggles.AutoHotel.Value or AutoHotelGenerationToken ~= AutoHotelGeneration then return end
@@ -2620,13 +2620,13 @@ local function AutoHotelRunLibrary()
 		end
 	end)
 
-	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and #AutoHotelLiveHintBooks < 3 do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and #AutoHotelLiveHintBooks < 3 and not Unloading do
 		AutoHotelCollectBooks()
 		if #AutoHotelLiveHintBooks >= 3 then break end
 		task.wait(0.1)
 	end
 
-	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and not AutoHotelHintPaperObtained do
+	while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and AutoHotelIsInRoom50(AutoHotelRoom50) and not AutoHotelHintPaperObtained and not Unloading do
 		if AutoHotelHasHintPaper() then
 			AutoHotelHintPaperObtained = true
 			break
@@ -2639,7 +2639,7 @@ local function AutoHotelRunLibrary()
 				continue
 			end
 
-			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelBook) do
+			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelBook) and not Unloading do
 				if AutoHotelHasHintPaper() then
 					AutoHotelHintPaperObtained = true
 					break
@@ -2674,7 +2674,7 @@ local function AutoHotelRunLibrary()
 
 		local AutoHotelPaper = AutoHotelRoom50:FindFirstChild("LibraryHintPaper", true)
 		if AutoHotelPaper and AutoHotelIsInRoom50(AutoHotelPaper) then
-			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelPaper) do
+			while Toggles.AutoHotel.Value and AutoHotelGenerationToken == AutoHotelGeneration and AutoHotelIsActuallyInRoom50() and not AutoHotelHintPaperObtained and AutoHotelIsInRoom50(AutoHotelPaper) and not Unloading do
 				if AutoHotelHasHintPaper() then
 					AutoHotelHintPaperObtained = true
 					break
@@ -2704,7 +2704,7 @@ end
 local function AutoHotelHandleSeek()
 	local AutoHotelLastTriggerRoom = nil
 
-	while Toggles.AutoHotel.Value do
+	while Toggles.AutoHotel.Value and not Unloading do
 		local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
 		if not AutoHotelCurrentRooms then
 			task.wait(0.2)
@@ -2820,10 +2820,10 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 	AutoHotelSeekConnection = task.spawn(AutoHotelHandleSeek)
 
 	task.spawn(function()
-		while Toggles.AutoHotel.Value do
+		while Toggles.AutoHotel.Value and not Unloading do
 			if AutoHotelIsEntityPresent() then
 				AutoHotelEntityPause = true
-				while AutoHotelIsEntityPresent() and Toggles.AutoHotel.Value do
+				while AutoHotelIsEntityPresent() and Toggles.AutoHotel.Value and not Unloading do
 					task.wait(0.15)
 				end
 				AutoHotelEntityPause = false
@@ -2833,7 +2833,7 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 	end)
 
 	AutoHotelConnection = task.spawn(function()
-		while Toggles.AutoHotel.Value do
+		while Toggles.AutoHotel.Value and not Unloading do
 			if AutoHotelEntityPause then
 				task.wait(0.1)
 				continue
@@ -3002,7 +3002,7 @@ Toggles.TpNextDoor:OnChanged(function(TpNextDoorEnabled)
 	end
 
 	TpNextDoorConnection = task.spawn(function()
-		while Toggles.TpNextDoor.Value do
+		while Toggles.TpNextDoor.Value and not Unloading do
 			local door = getNextClosedDoor()
 			if door and Character then
 				Character:PivotTo(door:GetPivot() * CFrame.new(0, -1, 0))
@@ -3265,7 +3265,7 @@ Toggles.BypassDronesStampede:OnChanged(function(enabled)
 	end
 	if not enabled then return end
 	BypassDronesStampedeConnection = task.spawn(function()
-		while Toggles.BypassDronesStampede.Value do
+		while Toggles.BypassDronesStampede.Value and not Unloading do
 			local remote = ResolveClockRemote()
 			if remote then
 				remote:FireServer()
@@ -3535,7 +3535,7 @@ Toggles.ForgetMeNotSolver:OnChanged(function(Value)
 	end
 
 	local function GetNextRoom(Number)
-		while ForgetMeNotRunning do
+		while ForgetMeNotRunning and not Unloading do
 			for RoomNumber = Number + 1, Number + 5 do
 				local NextRoom = workspace.CurrentRooms:FindFirstChild(tostring(RoomNumber))
 				if NextRoom then return NextRoom end
@@ -3563,7 +3563,7 @@ Toggles.ForgetMeNotSolver:OnChanged(function(Value)
 
 		local voidCF = CFrame.new(0, -120, 0)
 		local start = tick()
-		while ForgetMeNotRunning and tick() - start < 2 do
+		while ForgetMeNotRunning and tick() - start < 2 and not Unloading do
 			Character:PivotTo(voidCF)
 			task.wait(0.1)
 		end
@@ -3579,7 +3579,7 @@ Toggles.ForgetMeNotSolver:OnChanged(function(Value)
 
 		ForgetMeNotProcessing[RoomNumber] = true
 
-		while ForgetMeNotRunning and Room.Parent do
+		while ForgetMeNotRunning and Room.Parent and not Unloading do
 			FireLookAts(Room)
 
 			local NextRoom = GetNextRoom(RoomNumber)
@@ -3616,7 +3616,7 @@ Toggles.ForgetMeNotSolver:OnChanged(function(Value)
 				continue
 			end
 
-			while ForgetMeNotRunning and Room.Parent and NextRoom.Parent and Door.Parent and Door:GetAttribute("Opened") ~= true do
+			while ForgetMeNotRunning and Room.Parent and NextRoom.Parent and Door.Parent and Door:GetAttribute("Opened") ~= true and not Unloading do
 				local Character = GetCharacter()
 				if Character then
 					if Hidden:IsA("BasePart") then
@@ -3663,7 +3663,7 @@ Toggles.ForgetMeNotSolver:OnChanged(function(Value)
 	end)
 
 	task.spawn(function()
-		while ForgetMeNotRunning do
+		while ForgetMeNotRunning and not Unloading do
 			CheckRooms()
 			task.wait(1)
 		end
@@ -4027,7 +4027,7 @@ Toggles.KillAllWithCart:OnChanged(function(KillAllWithCartState)
 	local KillAllWithCartIndex = 1
 
 	task.spawn(function()
-		while Toggles.KillAllWithCart.Value do
+		while Toggles.KillAllWithCart.Value and not Unloading do
 			local KillAllWithCartCarts = {}
 			for _, KillAllWithCartModel in ipairs(workspace.Misc:GetChildren()) do
 				if KillAllWithCartModel.Name == "ShoppingCart" and KillAllWithCartModel:IsA("Model") then
@@ -4065,7 +4065,7 @@ Toggles.FlingCreak:OnChanged(function(FlingCreakState)
 	if not FlingCreakState then return end
 
 	task.spawn(function()
-		while Toggles.FlingCreak.Value do
+		while Toggles.FlingCreak.Value and not Unloading do
 			local creak = workspace:FindFirstChild("LiveEntities") and workspace.LiveEntities:FindFirstChild("Creak")
 			if creak then
 				local targetCFrame = creak:GetPivot()
@@ -4109,7 +4109,7 @@ Toggles.DisableStairwellCrusherCollision:OnChanged(function(DisableStairwellCrus
 	if not DisableStairwellCrusherCollisionState then return end
 
 	task.spawn(function()
-		while Toggles.DisableStairwellCrusherCollision.Value do
+		while Toggles.DisableStairwellCrusherCollision.Value and not Unloading do
 			for _, DisableStairwellCrusherRoom in ipairs(workspace.CurrentRooms:GetChildren()) do
 				local DisableStairwellCrusherAssets = DisableStairwellCrusherRoom:FindFirstChild("Assets")
 				if DisableStairwellCrusherAssets then
@@ -4119,7 +4119,7 @@ Toggles.DisableStairwellCrusherCollision:OnChanged(function(DisableStairwellCrus
 								if DisableStairwellCrusherDescendant:IsA("BasePart") and DisableStairwellCrusherDescendant.CanCollide then
 									local DisableStairwellCrusherUnderBasicWall = false
 									local DisableStairwellCrusherParent = DisableStairwellCrusherDescendant.Parent
-									while DisableStairwellCrusherParent and DisableStairwellCrusherParent ~= DisableStairwellCrusherContainer do
+									while DisableStairwellCrusherParent and DisableStairwellCrusherParent ~= DisableStairwellCrusherContainer and not Unloading do
 										if DisableStairwellCrusherParent.Name == "BasicWall" then
 											DisableStairwellCrusherUnderBasicWall = true
 											break
@@ -4155,7 +4155,7 @@ Toggles.DeleteStairwellCrusherExceptBasicWall:OnChanged(function(DeleteStairwell
 	if not DeleteStairwellCrusherExceptBasicWallState then return end
 
 	task.spawn(function()
-		while Toggles.DeleteStairwellCrusherExceptBasicWall.Value do
+		while Toggles.DeleteStairwellCrusherExceptBasicWall.Value and not Unloading do
 			for _, DeleteStairwellCrusherRoom in ipairs(workspace.CurrentRooms:GetChildren()) do
 				local DeleteStairwellCrusherAssets = DeleteStairwellCrusherRoom:FindFirstChild("Assets")
 				if DeleteStairwellCrusherAssets then
@@ -4165,7 +4165,7 @@ Toggles.DeleteStairwellCrusherExceptBasicWall:OnChanged(function(DeleteStairwell
 							for _, DeleteStairwellCrusherDescendant in ipairs(DeleteStairwellCrusherContainer:GetDescendants()) do
 								local DeleteStairwellCrusherUnderBasicWall = false
 								local DeleteStairwellCrusherParent = DeleteStairwellCrusherDescendant.Parent
-								while DeleteStairwellCrusherParent and DeleteStairwellCrusherParent ~= DeleteStairwellCrusherContainer do
+								while DeleteStairwellCrusherParent and DeleteStairwellCrusherParent ~= DeleteStairwellCrusherContainer and not Unloading do
 									if DeleteStairwellCrusherParent.Name == "BasicWall" then
 										DeleteStairwellCrusherUnderBasicWall = true
 										break
@@ -4193,7 +4193,7 @@ end)
 Toggles.MeldRemover:OnChanged(function(State)
 	if not State then return end
 	task.spawn(function()
-		while Toggles.MeldRemover.Value do
+		while Toggles.MeldRemover.Value and not Unloading do
 			for _, room in pairs(workspace.CurrentRooms:GetChildren()) do
 				for _, folderName in ipairs({"Assets", "Parts"}) do
 					local folder = room:FindFirstChild(folderName)
@@ -4238,7 +4238,7 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 		local CurrentRooms
 		local LocalPlayer = Services.Players.LocalPlayer
 
-		while Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken do
+		while Toggles.StairwellLandingSpam.Value and CurrentToken == StairwellLandingToken and not Unloading do
 			local LatestCurrentRooms = workspace:FindFirstChild("CurrentRooms")
 			if LatestCurrentRooms ~= CurrentRooms then
 				CurrentRooms = LatestCurrentRooms
@@ -4777,7 +4777,7 @@ Toggles.DroppedItemValue:OnChanged(function(DroppedItemValue)
 	DroppedItemValueCoinText.Parent = DroppedItemValueScreenGui
 	local DroppedItemValueCountedDrops = {}
 	task.spawn(function()
-		while Toggles.DroppedItemValue.Value do
+		while Toggles.DroppedItemValue.Value and not Unloading do
 			for _, DroppedItemValueDrop in ipairs(DroppedItemValueWorkspaceDrops:GetChildren()) do
 				if DroppedItemValueDrop:IsA("Model") and not DroppedItemValueCountedDrops[DroppedItemValueDrop] then
 					DroppedItemValueDrop:SetAttribute("CoinsChecked", true)
@@ -4856,7 +4856,7 @@ Toggles.SkipCutscenesHalloween:OnChanged(function(val)
 	if not val then return end
 	task.spawn(function()
 		local remote = Services.ReplicatedStorage.FloorReplicated.ClientRemote.SkipCutscene.Remote
-		while Toggles.SkipCutscenesHalloween.Value do
+		while Toggles.SkipCutscenesHalloween.Value and not Unloading do
 			remote:FireServer(1, true)
 			remote:FireServer(2, true)
 			task.wait(0.5)
@@ -4866,7 +4866,7 @@ end)
 Toggles.RemoveFogHalloween:OnChanged(function(Value)
     if Value then
         task.spawn(function()
-            while Toggles.RemoveFogHalloween.Value do
+            while Toggles.RemoveFogHalloween.Value and not Unloading do
                 for _, v in ipairs(workspace:GetDescendants()) do
                     if v.Name == "FogScout" or v.Name == "FogHolder" then
                         v:Destroy()
@@ -5075,7 +5075,7 @@ local Modules = {}
 Toggles.RemoveScreech:OnChanged(function(Value)
 	if Value then
 		task.spawn(function()
-			while Toggles.RemoveScreech.Value do
+			while Toggles.RemoveScreech.Value and not Unloading do
 				local Camera = workspace:FindFirstChild("Camera")
 
 				if Camera then
@@ -9081,6 +9081,8 @@ Library:OnUnload(function()
 	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection } do
 		CancelFeatureWorker(Worker)
 	end
+
+	table.clear(Connections)
 
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
