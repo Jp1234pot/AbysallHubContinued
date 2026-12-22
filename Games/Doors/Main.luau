@@ -1527,7 +1527,7 @@ Toggles.DisableIdleKick:OnChanged(function(Value)
 		end
 	end
 end)
-LocalPlayer.Idled:Connect(function()
+Connections.Idled = LocalPlayer.Idled:Connect(function()
 	if Toggles.DisableIdleKick.Value then
 		Services.VirtualUser:CaptureController()
 		Services.VirtualUser:ClickButton2(Vector2.new())
@@ -7869,10 +7869,11 @@ Functions.HandleObject = function(Object)
 	elseif ItemNames[Name] and Object:FindFirstChild("ModulePrompt") then
 		if Toggles.ItemESPToggle.Value then Functions.AddESP({ Object = Object, Text = ItemNames[Name], Color = Options.ItemESPColor.Value }, Object:GetAttribute("ParentRoom") ~= nil) end
 		if Name == "LotusHolder" or Name == "LotusPetalPickup" then
-			Object.Handle:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
+			local LotusTransparencyConnection = Object.Handle:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
 				Abysall.ESPLibrary:RemoveESP(Object)
 				Functions.BlacklistESP(Object)
 			end)
+			table.insert(Connections, LotusTransparencyConnection)
 		end
 
 		if Toggles.NotifyItemsToggle.Value and Options.NotifyItemList.Value[ItemNames[Name]] and Object.Parent.Name ~= "Drops" then
@@ -8000,6 +8001,7 @@ Functions.HandleObject = function(Object)
 				HaltLogConn:Disconnect()
 			end
 		end)
+		table.insert(Connections, HaltLogConn)
 	elseif Name == "BananaPeel" then
 		if Toggles.BypassBanana.Value then Object.CanTouch = false end
 		table.insert(Objects.Entities, Object)
