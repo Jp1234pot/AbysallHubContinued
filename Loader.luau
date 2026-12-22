@@ -1,5 +1,5 @@
-if Abysall then
-    return 
+if type(Abysall) == "table" and Abysall.Interface and Abysall.Environment then
+    return
 end
 local GameList = {
   [2440500124] = "Doors"
