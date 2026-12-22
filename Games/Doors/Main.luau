@@ -98,20 +98,18 @@ local ThemeManager = Abysall.Interface.ThemeManager
 local Toggles = Library.Toggles
 local Options = Library.Options
 
-local function CloneReference(Object)
-	if Abysall and Abysall.Environment.cloneref then
-		return Abysall.Environment.cloneref(Object)
-	end
-	return Object
+local function CancelOwnedWorker(Worker)
+	if Worker then pcall(task.cancel, Worker) end
 end
 
-local Services = setmetatable({}, {
-	__index = function(Self, Name)
-		return CloneReference(game:GetService(Name))
-	end
-})
-
-
+local SkipSeekHotelWorker
+local DisableStairwellCrusherWorker
+local DeleteStairwellCrusherWorker
+local MeldRemoverWorker
+local RemoveScreechWorker
+local SkipCutscenesHalloweenWorker
+local RemoveFogHalloweenWorker
+local DroppedItemValueWorker
 
 -- archives and stairwell locals
 local TimeShowerSourceLabel
@@ -789,6 +787,11 @@ end
 Library.OldNotify = Library.Notify
 Library.Notify = function(Data, Body, Time)
 	Functions.Notify({ Title = Body, Time = Time or 5 })
+end
+
+local function SafeUnloadStep(Callback)
+	local Success, ErrorMessage = pcall(Callback)
+	if not Success then warn("[Abysall] Unload cleanup step failed:", ErrorMessage) end
 end
 
 local function ResolveStartupState()
@@ -1721,10 +1724,11 @@ Tabs.General:UpdateWarningBox({
 
 
 Toggles.SkipSeekHotel:OnChanged(function(Value)
-	if not Value then return end
-	if Floor ~= "Hotel" then return end
+	CancelOwnedWorker(SkipSeekHotelWorker)
+	SkipSeekHotelWorker = nil
+	if not Value or Floor ~= "Hotel" or Unloading then return end
 
-	task.spawn(function()
+	SkipSeekHotelWorker = task.spawn(function()
 		print("started")
 
 		local currentRooms
@@ -4134,9 +4138,11 @@ Groupboxes.Stairwell_Misc:AddToggle("StairwellLandingSpam", {
 })
 
 Toggles.DisableStairwellCrusherCollision:OnChanged(function(DisableStairwellCrusherCollisionState)
-	if not DisableStairwellCrusherCollisionState then return end
+	CancelOwnedWorker(DisableStairwellCrusherWorker)
+	DisableStairwellCrusherWorker = nil
+	if not DisableStairwellCrusherCollisionState or Unloading then return end
 
-	task.spawn(function()
+	DisableStairwellCrusherWorker = task.spawn(function()
 		while Toggles.DisableStairwellCrusherCollision.Value and not Unloading do
 			for _, DisableStairwellCrusherRoom in ipairs(workspace.CurrentRooms:GetChildren()) do
 				local DisableStairwellCrusherAssets = DisableStairwellCrusherRoom:FindFirstChild("Assets")
@@ -4180,9 +4186,11 @@ Toggles.DisableStairwellCrusherCollision:OnChanged(function(DisableStairwellCrus
 	end)
 end)
 Toggles.DeleteStairwellCrusherExceptBasicWall:OnChanged(function(DeleteStairwellCrusherExceptBasicWallState)
-	if not DeleteStairwellCrusherExceptBasicWallState then return end
+	CancelOwnedWorker(DeleteStairwellCrusherWorker)
+	DeleteStairwellCrusherWorker = nil
+	if not DeleteStairwellCrusherExceptBasicWallState or Unloading then return end
 
-	task.spawn(function()
+	DeleteStairwellCrusherWorker = task.spawn(function()
 		while Toggles.DeleteStairwellCrusherExceptBasicWall.Value and not Unloading do
 			for _, DeleteStairwellCrusherRoom in ipairs(workspace.CurrentRooms:GetChildren()) do
 				local DeleteStairwellCrusherAssets = DeleteStairwellCrusherRoom:FindFirstChild("Assets")
@@ -4219,8 +4227,10 @@ Toggles.DeleteStairwellCrusherExceptBasicWall:OnChanged(function(DeleteStairwell
 end)
 
 Toggles.MeldRemover:OnChanged(function(State)
-	if not State then return end
-	task.spawn(function()
+	CancelOwnedWorker(MeldRemoverWorker)
+	MeldRemoverWorker = nil
+	if not State or Unloading then return end
+	MeldRemoverWorker = task.spawn(function()
 		while Toggles.MeldRemover.Value and not Unloading do
 			for _, room in pairs(workspace.CurrentRooms:GetChildren()) do
 				for _, folderName in ipairs({"Assets", "Parts"}) do
@@ -4780,6 +4790,8 @@ Toggles.BypassNoise:OnChanged(function(value)
 end)
 
 Toggles.DroppedItemValue:OnChanged(function(DroppedItemValue)
+	CancelOwnedWorker(DroppedItemValueWorker)
+	DroppedItemValueWorker = nil
 	local DroppedItemValueScreenGui = game:GetService("CoreGui"):FindFirstChild("DropsCoinCounter")
 	if not DroppedItemValue then
 		if DroppedItemValueScreenGui then DroppedItemValueScreenGui:Destroy() end
@@ -4787,6 +4799,7 @@ Toggles.DroppedItemValue:OnChanged(function(DroppedItemValue)
 	end
 	local DroppedItemValueWorkspaceDrops = workspace:WaitForChild("Drops")
 	if DroppedItemValueScreenGui then DroppedItemValueScreenGui:Destroy() end
+	if Unloading then return end
 	DroppedItemValueScreenGui = Instance.new("ScreenGui")
 	DroppedItemValueScreenGui.Name = "DropsCoinCounter"
 	DroppedItemValueScreenGui.ResetOnSpawn = false
@@ -4804,7 +4817,7 @@ Toggles.DroppedItemValue:OnChanged(function(DroppedItemValue)
 	DroppedItemValueCoinText.TextStrokeTransparency = 0.5
 	DroppedItemValueCoinText.Parent = DroppedItemValueScreenGui
 	local DroppedItemValueCountedDrops = {}
-	task.spawn(function()
+	DroppedItemValueWorker = task.spawn(function()
 		while Toggles.DroppedItemValue.Value and not Unloading do
 			for _, DroppedItemValueDrop in ipairs(DroppedItemValueWorkspaceDrops:GetChildren()) do
 				if DroppedItemValueDrop:IsA("Model") and not DroppedItemValueCountedDrops[DroppedItemValueDrop] then
@@ -4881,8 +4894,10 @@ Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(Value)
 end)
 
 Toggles.SkipCutscenesHalloween:OnChanged(function(val)
-	if not val then return end
-	task.spawn(function()
+	CancelOwnedWorker(SkipCutscenesHalloweenWorker)
+	SkipCutscenesHalloweenWorker = nil
+	if not val or Unloading then return end
+	SkipCutscenesHalloweenWorker = task.spawn(function()
 		local remote = Services.ReplicatedStorage.FloorReplicated.ClientRemote.SkipCutscene.Remote
 		while Toggles.SkipCutscenesHalloween.Value and not Unloading do
 			remote:FireServer(1, true)
@@ -4892,8 +4907,10 @@ Toggles.SkipCutscenesHalloween:OnChanged(function(val)
 	end)
 end)
 Toggles.RemoveFogHalloween:OnChanged(function(Value)
-    if Value then
-        task.spawn(function()
+	CancelOwnedWorker(RemoveFogHalloweenWorker)
+	RemoveFogHalloweenWorker = nil
+    if Value and not Unloading then
+        RemoveFogHalloweenWorker = task.spawn(function()
             while Toggles.RemoveFogHalloween.Value and not Unloading do
                 for _, v in ipairs(workspace:GetDescendants()) do
                     if v.Name == "FogScout" or v.Name == "FogHolder" then
@@ -5076,7 +5093,7 @@ Toggles.NoHaltDamage:OnChanged(function(Value)
 	end
 end)
 Toggles.NoA90Damage:OnChanged(function(Value)
-	if RemotesFolder:FindFirstChild("A90") then
+	if FakeEvents.A90_Real and RemotesFolder:FindFirstChild("A90") then
 		if Value then
 			FakeEvents.A90.Parent = RemotesFolder
 			FakeEvents.A90_Real.Parent = nil
@@ -5087,7 +5104,7 @@ Toggles.NoA90Damage:OnChanged(function(Value)
 	end
 end)
 Toggles.NoSurgeDamage:OnChanged(function(Value)
-	if RemotesFolder:FindFirstChild("SurgeRemote") then
+	if FakeEvents.Surge_Real and RemotesFolder:FindFirstChild("SurgeRemote") then
 		if Value then
 			FakeEvents.Surge.Parent = RemotesFolder
 			FakeEvents.Surge_Real.Parent = nil
@@ -5101,8 +5118,10 @@ end)
 local Modules = {}
 
 Toggles.RemoveScreech:OnChanged(function(Value)
-	if Value then
-		task.spawn(function()
+	CancelOwnedWorker(RemoveScreechWorker)
+	RemoveScreechWorker = nil
+	if Value and not Unloading then
+		RemoveScreechWorker = task.spawn(function()
 			while Toggles.RemoveScreech.Value and not Unloading do
 				local Camera = workspace:FindFirstChild("Camera")
 
@@ -9088,11 +9107,6 @@ Connections.LocalCharacterAdded = LocalPlayer.CharacterAdded:Connect(function(Ne
 	Functions.HandleCharacter(NewCharacter)
 end)
 
-local function SafeUnloadStep(Callback)
-	local Success, ErrorMessage = pcall(Callback)
-	if not Success then warn("[Abysall] Unload cleanup step failed:", ErrorMessage) end
-end
-
 Library:OnUnload(function()
 	if Unloading then return end
 	Unloading = true
@@ -9108,7 +9122,7 @@ Library:OnUnload(function()
 	SafeUnloadStep(InvalidateAllIntervalWorkers)
 	SafeUnloadStep(CancelKnobFarmWorker)
 	SafeUnloadStep(CleanupCreakAggression)
-	SafeUnloadStep(function() StopTimeShower(true) end)
+	SafeUnloadStep(StopTimeShower)
 
 	local function DisconnectFeatureConnection(Connection)
 		if Connection then pcall(function() Connection:Disconnect() end) end
@@ -9119,9 +9133,13 @@ Library:OnUnload(function()
 	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
-	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker } do
+	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker } do
 		CancelFeatureWorker(Worker)
 	end
+	SafeUnloadStep(function()
+		local Counter = game:GetService("CoreGui"):FindFirstChild("DropsCoinCounter")
+		if Counter then Counter:Destroy() end
+	end)
 
 	for Key, Connection in Connections do
 		if type(Key) == "string" then
