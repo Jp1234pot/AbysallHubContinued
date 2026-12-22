@@ -6767,11 +6767,7 @@ if Functions.CheckCompatability({"hookmetamethod", "newcclosure", "getnamecallme
     end))
 end
 
-if Services.ReplicatedStorage:FindFirstChild("ModulesClient") then
-	ClientModules = Services.ReplicatedStorage.ModulesClient
-else
-	ClientModules = Services.ReplicatedStorage.ClientModules
-end
+ClientModules = Services.ReplicatedStorage:FindFirstChild("ModulesClient") or Services.ReplicatedStorage:FindFirstChild("ClientModules")
 
 local EntityModules = ClientModules and ClientModules:FindFirstChild("EntityModules")
 Modules = {
