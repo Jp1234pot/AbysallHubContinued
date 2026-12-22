@@ -11,21 +11,33 @@ if shared.Hastelepasta then
 end
 
 getgenv().Abysall = {
-    Legit = true
+    Legit = true,
+    LoadRemote = LoadRemote
 }
 
 
-local BaseUrl = "https://raw.githubusercontent.com/coolcookiebusiness/AbysallHubContinued/main/"
-loadstring(game:HttpGet(BaseUrl .. "Components/Status.luau"))(BaseUrl)
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/"
+local function LoadRemote(URL, ...)
+    local Success, Source = pcall(game.HttpGet, game, URL)
+    assert(Success and type(Source) == "string", tostring(Source))
+    local Chunk, CompileError = loadstring(Source)
+    assert(type(Chunk) == "function", tostring(CompileError))
+    local Ran, Result = pcall(Chunk, ...)
+    assert(Ran, tostring(Result))
+    return Result
+end
+
+
+LoadRemote(BaseUrl .. "Components/Status.luau", BaseUrl .. "Games/Doors/Main.luau")
 
 if shared.Runningnofine then
     return 
 end
 
 getgenv().Abysall = {
-    Environment = loadstring(game:HttpGet(BaseUrl .. "Components/Environment.luau"))(),
-    ESPLibrary = loadstring(game:HttpGet(BaseUrl .. "Components/ESP.luau"))(),
-    ["16Notice"] = loadstring(game:HttpGet(BaseUrl .. "Components/16Notice.luau"))(),
+    Environment = LoadRemote(BaseUrl .. "Components/Environment.luau"),
+    ESPLibrary = LoadRemote(BaseUrl .. "Components/ESP.luau"),
+    ["16Notice"] = LoadRemote(BaseUrl .. "Components/16Notice.luau"),
     Legit = true
 }
 
@@ -80,13 +92,9 @@ if Abysall.Environment.writefile and Abysall.Environment.readfile then
     )
 end
 
-Abysall.Interface = loadstring(game:HttpGet(
-    BaseUrl .. "Components/Interface.luau"
-))()
+Abysall.Interface = LoadRemote(BaseUrl .. "Components/Interface.luau")
 
-Abysall.Analytics = loadstring(game:HttpGet(
-    BaseUrl .. "Components/Analytics.luau"
-))()
+Abysall.Analytics = LoadRemote(BaseUrl .. "Components/Analytics.luau")
 
 
 Abysall.SavePath = "Doors/Game"
@@ -683,7 +691,7 @@ Globals.DoorsNotify = function(NotifyOptions)
 	end)
 end
 
-Globals.STX = loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Components/STX.luau"))()
+Globals.STX = LoadRemote(BaseUrl .. "Components/STX.luau")
 Functions.Notify = function(Settings)
 	local HiddenContainer = GetHiddenContainer()
 
@@ -4876,7 +4884,7 @@ Groupboxes.Halloween_Misc = Tabs.Halloween:AddLeftGroupbox("Exploits / Anti")
 --[[
  Groupboxes.Halloween_Misc:AddButton({
 	Text = "Candy Farm",
-	Func = function() loadstring(game:HttpGet("https://raw.githubusercontent.com/coolcookiebusiness/AbysallHubContinued/refs/heads/main/Games/Doors/verity's%20auto%20farm.txt")) end,
+	Func = function() loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Games/Doors/verity%27s%20auto%20farm.txt")) end,
 	DoubleClick = false,
 	Tooltip = "By Indexell."
 }) 
@@ -6596,7 +6604,7 @@ Groupboxes.Floors_Farming:AddButton({
 	DoubleClick = true,
 	Tooltip = "Automatically farms deaths, joining new runs.",
 	Func = function()
-		loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()
+		LoadRemote(BaseUrl .. "Scripts/DeathFarm.luau")
 	end,
 
 	Disabled = not Functions.CheckCompatability({"fireproximityprompt", "firesignal"}),
@@ -6608,7 +6616,7 @@ Groupboxes.Floors_Farming:AddButton({
 	Tooltip = "Copies the death farm loadstring to your clipboard.",
 	Func = function()
 		toclipboard([==[
-					loadstring(game:HttpGet("https://raw.githubusercontent.com/bocaj111004/Abysall/refs/heads/main/Scripts/DeathFarm.luau"))()
+					loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()
 	]==])
 		Library:Notify("Loadstring has been copied to your clipboard.")
 	end,
