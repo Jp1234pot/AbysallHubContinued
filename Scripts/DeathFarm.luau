@@ -56,11 +56,11 @@ if GameData and GameData.Floor.Value ~= "Hotel" then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([==[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+		if QueueTeleport then QueueTeleport([=[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
 if Success and type(Source) == "string" then
   local Chunk = loadstring(Source)
   if type(Chunk) == "function" then Chunk() end
-end]==]) end
+end]=]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
@@ -88,11 +88,11 @@ if game.PlaceId ~= 6839171747 then
 		end
 
 		local QueueTeleport = queue_on_teleport or queueonteleport
-		if QueueTeleport then QueueTeleport([==[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+		if QueueTeleport then QueueTeleport([=[local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
 if Success and type(Source) == "string" then
   local Chunk = loadstring(Source)
   if type(Chunk) == "function" then Chunk() end
-end]==]) end
+end]=]) end
 
 		SendCaption("Joining a run...")
 		RemotesFolder.CreateElevator:FireServer({
