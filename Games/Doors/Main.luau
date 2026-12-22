@@ -7400,6 +7400,13 @@ Functions.HandleObject = function(Object)
 		return not Unloading and Generation == ObjectQueueGeneration
 			and typeof(Object) == "Instance" and Object:IsDescendantOf(Services.Workspace)
 	end
+	local function WaitForObjectChild(Parent, ChildName)
+		while IsCurrentObjectWork() do
+			local Child = Parent:FindFirstChild(ChildName)
+			if Child then return Child end
+			task.wait(0.1)
+		end
+	end
 	if not IsCurrentObjectWork() then return end
 	for _, Room in CurrentRooms:GetChildren() do
 		if Unloading or not Object:IsDescendantOf(Services.Workspace) then return end
@@ -7597,7 +7604,8 @@ Functions.HandleObject = function(Object)
 			table.insert(Objects.Doors, HighlightModel)
 			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		else
-			local Root = Object:WaitForChild("Door", 9e9)
+			local Root = WaitForObjectChild(Object, "Door")
+			if not Root then return end
 			local HP = Instance.new("Part", Object)
 			HP.Transparency = 0.999
 			HP.Size = Root.Size
@@ -7628,7 +7636,13 @@ Functions.HandleObject = function(Object)
 		Object.Destroying:Once(function()
 			DoorConn:Disconnect()
 		end)
-		Object:WaitForChild("Door"):WaitForChild("Open").Played:Once(function()
+		local Door = WaitForObjectChild(Object, "Door")
+		local Open = Door and WaitForObjectChild(Door, "Open")
+		if not Open then
+			DoorConn:Disconnect()
+			return
+		end
+		Open.Played:Once(function()
 			DoorConn:Disconnect()
 		end)
 		table.insert(Connections, DoorConn)
