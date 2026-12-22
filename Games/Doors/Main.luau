@@ -6245,7 +6245,7 @@ Connections.RoomsAutoWalkHandler = Services.RunService.Heartbeat:Connect(functio
 		local Start = tick()
 		local LastTargetCheck = 0
 
-		while not Finished do
+		while not Finished and not Unloading do
 			if Stuck or not Toggles.RoomsAutoWalk.Value or Character ~= WalkCharacter or Humanoid ~= WalkHumanoid or RootPart ~= WalkRootPart or CollisionPart ~= WalkCollisionPart then
 				Finished = true
 				break
@@ -6355,7 +6355,7 @@ Connections.RoomsHandler = CurrentRooms.ChildAdded:Connect(function(Room)
 		Room:WaitForChild("RoomEntrance", 9e9)
 		Room:WaitForChild("RoomExit", 9e9)
 
-		while not Room:GetAttribute("PathFound") do
+		while not Room:GetAttribute("PathFound") and not Unloading do
 			if Toggles.ShowEyestalkPathToggle.Value then
 				local EyePath = game:GetService("PathfindingService"):CreatePath({
 					AgentCanJump = false, AgentCanClimb = false, WaypointSpacing = 2, AgentRadius = 1, AgentHeight = 1
@@ -6410,7 +6410,7 @@ Groupboxes.Floors_Completion:AddButton({
 
         local function HandlePump(Pump)
 
-            while task.wait(0.1) do
+            while task.wait(0.1) and not Unloading do
 				if IsCutscene then
 					continue
 				end
@@ -9096,6 +9096,8 @@ end
 Library:OnUnload(function()
 	if Unloading then return end
 	Unloading = true
+	AutoHotelGeneration += 1
+	CharacterHandleGeneration += 1
 	ObjectQueueGeneration += 1
 	table.clear(Globals.ObjectQueue)
 	ObjectQueueHead, ObjectQueueTail = 1, 0
