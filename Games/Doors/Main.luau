@@ -2404,6 +2404,8 @@ local AutoHotelLibraryConnection
 local AutoHotelLibraryRoomConnection
 local AutoHotelSeekConnection
 local AutoHotelEntityPause = false
+local AutoHotelSeekPause = false
+local AutoHotelEntityPauseWorker
 local AutoHotelRoomProcessTime = 0.5
 local autoHotelProcessConn
 local AutoHotelProcessedRooms = {}
@@ -2703,8 +2705,9 @@ end
 
 local function AutoHotelHandleSeek()
 	local AutoHotelLastTriggerRoom = nil
+	local Generation = AutoHotelGeneration
 
-	while Toggles.AutoHotel.Value and not Unloading do
+	while Toggles.AutoHotel.Value and Generation == AutoHotelGeneration and not Unloading do
 		local AutoHotelCurrentRooms = workspace:FindFirstChild("CurrentRooms")
 		if not AutoHotelCurrentRooms then
 			task.wait(0.2)
@@ -2733,13 +2736,17 @@ local function AutoHotelHandleSeek()
 
 		AutoHotelLastTriggerRoom = TriggerRoomNum
 
-		AutoHotelEntityPause = true
+		AutoHotelSeekPause = true
 		AutoHotelWaitForEntities(10)
-		AutoHotelEntityPause = false
+		if Generation == AutoHotelGeneration then AutoHotelSeekPause = false end
 	end
 end
 
 Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
+	if AutoHotelEntityPauseWorker then
+		task.cancel(AutoHotelEntityPauseWorker)
+		AutoHotelEntityPauseWorker = nil
+	end
 	if AutoHotelConnection then
 		task.cancel(AutoHotelConnection)
 		AutoHotelConnection = nil
@@ -2771,6 +2778,7 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 	end
 
 	AutoHotelEntityPause = false
+	AutoHotelSeekPause = false
 	table.clear(AutoHotelProcessedRooms)
 	table.clear(AutoHotelProcessingRooms)
 
@@ -2819,22 +2827,24 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 
 	AutoHotelSeekConnection = task.spawn(AutoHotelHandleSeek)
 
-	task.spawn(function()
-		while Toggles.AutoHotel.Value and not Unloading do
+	AutoHotelEntityPauseWorker = task.spawn(function()
+		local Generation = AutoHotelGeneration
+		while Toggles.AutoHotel.Value and Generation == AutoHotelGeneration and not Unloading do
 			if AutoHotelIsEntityPresent() then
 				AutoHotelEntityPause = true
-				while AutoHotelIsEntityPresent() and Toggles.AutoHotel.Value and not Unloading do
+				while AutoHotelIsEntityPresent() and Toggles.AutoHotel.Value and Generation == AutoHotelGeneration and not Unloading do
 					task.wait(0.15)
 				end
-				AutoHotelEntityPause = false
+				if Generation == AutoHotelGeneration then AutoHotelEntityPause = false end
 			end
 			task.wait(0.2)
 		end
+		if Generation == AutoHotelGeneration then AutoHotelEntityPause = false end
 	end)
 
 	AutoHotelConnection = task.spawn(function()
 		while Toggles.AutoHotel.Value and not Unloading do
-			if AutoHotelEntityPause then
+			if AutoHotelEntityPause or AutoHotelSeekPause then
 				task.wait(0.1)
 				continue
 			end
@@ -2856,7 +2866,7 @@ Toggles.AutoHotel:OnChanged(function(AutoHotelEnabled)
 					local AutoHotelCurrentRoomsNow = workspace:FindFirstChild("CurrentRooms")
 					local AutoHotelRoomNow = AutoHotelCurrentRoomsNow and AutoHotelCurrentRoomsNow:FindFirstChild(tostring(AutoHotelRoomNum))
 					local AutoHotelDoorNow = AutoHotelRoomNow and AutoHotelRoomNow:FindFirstChild("Door")
-					if AutoHotelKeyReady and Toggles.AutoHotel.Value and not AutoHotelEntityPause
+					if AutoHotelKeyReady and Toggles.AutoHotel.Value and not AutoHotelEntityPause and not AutoHotelSeekPause
 						and AutoHotelDoorNow == AutoHotelDoor and AutoHotelDoorNow.Parent == AutoHotelRoomNow then
 						local AutoHotelCharacterNow = LocalPlayer.Character
 						if AutoHotelCharacterNow and AutoHotelCharacterNow.Parent then
@@ -9080,7 +9090,7 @@ Library:OnUnload(function()
 	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
-	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection } do
+	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker } do
 		CancelFeatureWorker(Worker)
 	end
 
