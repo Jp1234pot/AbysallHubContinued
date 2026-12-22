@@ -2001,7 +2001,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 			AutoLibraryFindBooks(AutoLibraryAddedObject)
 		end)
 
-		while AutoLibraryEnabled
+		while AutoLibraryEnabled and not Unloading
 			and AutoLibraryIsActuallyInRoom50()
 			and #AutoLibraryLiveHintBooks < 3 do
 
@@ -2229,7 +2229,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 			AutoBreakerRoomOffset = AutoBreakerRoomOffset or CFrame.new()
 			local AutoBreakerRoomEndTime = os.clock() + (AutoBreakerRoomDuration or 3)
 
-			while AutoBreakerRoomEnabled
+			while AutoBreakerRoomEnabled and not Unloading
 				and AutoBreakerRoomIsActuallyInRoom100()
 				and AutoBreakerRoomIsInRoom100(AutoBreakerRoomTarget)
 				and os.clock() < AutoBreakerRoomEndTime do
@@ -4322,7 +4322,7 @@ Toggles.StairwellLandingSpam:OnChanged(function(Value)
 				local Room = Data.Room
 				local Logic = Data.Logic
 
-				while Model:IsDescendantOf(Logic)
+				while not Unloading and Model:IsDescendantOf(Logic)
 					and Logic.Parent == Room
 					and Room.Parent == CurrentRooms
 					and CurrentRooms == workspace:FindFirstChild("CurrentRooms")
@@ -6429,7 +6429,7 @@ Groupboxes.Floors_Completion:AddButton({
         end
 
         Functions.Notify({Title = "Attempting to complete the valves.", Body = "Please wait."})
-        while task.wait(0.1) do
+        while task.wait(0.1) and not Unloading do
             local Pump = GetNextPump()
             if Pump then
                 HandlePump(Pump)
