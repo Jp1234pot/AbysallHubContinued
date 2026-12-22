@@ -14,7 +14,7 @@ Bindable.OnInvoke = function(Response)
         toclipboard("https://dsc.gg/abysallhub")
     end)
     if not Success then
-        Services.LocalPlayer:Kick("Failed to copy invite.\nhttps://dsc.gg/abysallhub")
+        Services.Players.LocalPlayer:Kick("Failed to copy invite.\nhttps://dsc.gg/abysallhub")
     end
 end
 
