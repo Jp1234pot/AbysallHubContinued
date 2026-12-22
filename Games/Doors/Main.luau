@@ -155,27 +155,31 @@ local Functions = {}
 local PartProperties = {}
 
 local Objects = {
-	Prompts = {},
-	Objectives = {},
-	Doors = {},
-	HidingSpots = {},
-	Entities = {},
-	SeekObstructions = {},
-	Items = {},
-	Chests = {},
-	Currency = {},
-	Ladders = {},
-	Misc = {},
-	Obstructions = {},
-	EventTriggers = {},
-	JumpscareModules = {},
-	SeekHighlights = {},
-	EyestalkHighlights = {},
-	SeekNodes = {},
-	SeekDuckBoards = {},
-	SeekBridges = {},
-	PathLights = {}
+  Prompts = {},
+  Objectives = {},
+  Doors = {},
+  HidingSpots = {},
+  Entities = {},
+  SeekObstructions = {},
+  Items = {},
+  Chests = {},
+  Currency = {},
+  Ladders = {},
+  Misc = {},
+  Obstructions = {},
+  EventTriggers = {},
+  JumpscareModules = {},
+  SeekHighlights = {},
+  EyestalkHighlights = {},
+  SeekNodes = {},
+  SeekDuckBoards = {},
+  SeekBridges = {},
+  PathLights = {}
 }
+local ObjectArrays = {}
+for _, Array in Objects do
+  table.insert(ObjectArrays, Array)
+end
 
 Globals.IncompatibleMessage = "Your executor doesn't support this feature."
 
@@ -1196,6 +1200,13 @@ Globals.PromptContainer.Name = "PromptContainer"
 Globals.PromptContainer.Parent = GetHiddenContainer()
 
 local ESPBlacklist = {}
+local LastESPColor = setmetatable({}, { __mode = "k" })
+
+local function UpdateESPColor(Object, Color)
+  if LastESPColor[Object] == Color then return end
+  LastESPColor[Object] = Color
+  Abysall.ESPLibrary:UpdateObjectColor(Object, Color)
+end
 
 Functions.AddESP = function(ESPOptions, RoomBased)
 	local Object = ESPOptions.Object
@@ -1209,8 +1220,9 @@ Functions.AddESP = function(ESPOptions, RoomBased)
 		local ObjectRoom = tonumber(Object:GetAttribute("ParentRoom"))
 
 		if ObjectRoom == CurrentRoom or (table.find(Objects.Doors, Object) and ObjectRoom == CurrentRoom + 1) then
-			Abysall.ESPLibrary:AddESP(ESPOptions)
-		end
+        LastESPColor[Object] = nil
+        Abysall.ESPLibrary:AddESP(ESPOptions)
+      end
 
 		local RoomConnection = LocalPlayer:GetAttributeChangedSignal("CurrentRoom"):Connect(function()
 			if Abysall.ESPLibrary.ColorTable[Object] then
@@ -1221,30 +1233,35 @@ Functions.AddESP = function(ESPOptions, RoomBased)
 			local ObjRoom = tonumber(Object:GetAttribute("ParentRoom"))
 
 			if ObjRoom == NewCurrentRoom or (table.find(Objects.Doors, Object) and ObjRoom == NewCurrentRoom + 1) then
-				Abysall.ESPLibrary:AddESP(ESPOptions)
-			else
-				Abysall.ESPLibrary:RemoveESP(Object)
-			end
+          LastESPColor[Object] = nil
+          Abysall.ESPLibrary:AddESP(ESPOptions)
+        else
+          LastESPColor[Object] = nil
+          Abysall.ESPLibrary:RemoveESP(Object)
+        end
 		end)
 
 		table.insert(Connections, RoomConnection)
 		ESPConnections[Object] = RoomConnection
 
 		Object.Destroying:Once(function()
-			RoomConnection:Disconnect()
-			if Abysall then
+        RoomConnection:Disconnect()
+        LastESPColor[Object] = nil
+        if Abysall then
 				Abysall.ESPLibrary:RemoveESP(Object)
 			end
 			local Pos = table.find(Connections, RoomConnection)
 			if Pos then table.remove(Connections, Pos) end
 		end)
-	else
-		Abysall.ESPLibrary:AddESP(ESPOptions)
-	end
+  else
+    LastESPColor[Object] = nil
+    Abysall.ESPLibrary:AddESP(ESPOptions)
+  end
 end
 
 Functions.RemoveESP = function(Object)
-	local Conn = ESPConnections[Object]
+  LastESPColor[Object] = nil
+  local Conn = ESPConnections[Object]
 	if Conn then
 		Conn:Disconnect()
 		ESPConnections[Object] = nil
@@ -5543,7 +5560,7 @@ local function MakeESPToggle(ToggleKey, ColorKey, Text, Tooltip, ObjectsTable, L
 	end)
 	Options[ColorKey]:OnChanged(function(Value)
 		for _, Object in ObjectsTable do
-			Abysall.ESPLibrary:UpdateObjectColor(Object, Value)
+			UpdateESPColor(Object, Value)
 		end
 	end)
 end
@@ -5598,7 +5615,7 @@ Toggles.ObjectiveESPToggle:OnChanged(function(Value)
 end)
 Options.ObjectiveESPColor:OnChanged(function(Value)
 	for _, Object in Objects.Objectives do
-		Abysall.ESPLibrary:UpdateObjectColor(Object, Value)
+		UpdateESPColor(Object, Value)
 	end
 end)
 
@@ -5655,7 +5672,7 @@ Toggles.DoorESPToggle:OnChanged(function(Value)
 	SyncDoorEspList(Objects.Doors, Value, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP)
 end)
 Options.DoorESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Doors do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Doors do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.HidingSpotESPToggle:OnChanged(function(Value)
@@ -5666,7 +5683,7 @@ Toggles.HidingSpotESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.HidingSpotESPColor:OnChanged(function(Value)
-	for _, Object in Objects.HidingSpots do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.HidingSpots do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.PlayerESPToggle:OnChanged(function(Value)
@@ -5708,7 +5725,7 @@ Toggles.ChestESPToggle:OnChanged(function(Value)
 end)
 
 Options.ChestESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Chests do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Chests do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.ItemESPToggle:OnChanged(function(Value)
@@ -5724,7 +5741,7 @@ Toggles.ItemESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.ItemESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Items do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Items do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.CurrencyESPToggle:OnChanged(function(Value)
@@ -5743,7 +5760,7 @@ Toggles.CurrencyESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.CurrencyESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Currency do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Currency do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.EntityESPToggle:OnChanged(function(Value)
@@ -5779,7 +5796,7 @@ Options.EntityESPOptions:OnChanged(function(Value)
 end)
 
 Options.EntityESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Entities do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Entities do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.LadderESPToggle:OnChanged(function(Value)
@@ -5789,7 +5806,7 @@ Toggles.LadderESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.LadderESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Ladders do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Ladders do UpdateESPColor(Object, Value) end
 end)
 
 Toggles.MiscESPToggle:OnChanged(function(Value)
@@ -5812,7 +5829,7 @@ Toggles.MiscESPToggle:OnChanged(function(Value)
 	end
 end)
 Options.MiscESPColor:OnChanged(function(Value)
-	for _, Object in Objects.Misc do Abysall.ESPLibrary:UpdateObjectColor(Object, Value) end
+	for _, Object in Objects.Misc do UpdateESPColor(Object, Value) end
 end)
 
 Groupboxes.Visuals_ESP_Settings:AddToggle("ESPRainbow",     { Text = "Rainbow Effect", Default = false, Tooltip = "Makes the esp objects change colour like a rainbow." })
@@ -8292,36 +8309,32 @@ local function DequeueObject()
 end
 
 Globals.QueueDone = true
-Connections.QueueConnection = Services.RunService.RenderStepped:Connect(function()
-	if Unloading or ObjectQueueProcessing then return end
+Connections.QueueConnection = Services.RunService.Heartbeat:Connect(function()
+  if Unloading or ObjectQueueProcessing then return end
+  local Object = DequeueObject()
+  if not Object then return end
+  if not IsQueueObjectEligible(Object) then
+    QueuedObjects[Object] = nil
+    return
+  end
+  ObjectQueueProcessing = true
+  local Generation = ObjectQueueGeneration
+  local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
+  if Generation == ObjectQueueGeneration and not Unloading then
+    if Success then ProcessedObjects[Object] = true end
+    QueuedObjects[Object] = nil
+    ObjectQueueProcessing = false
+    if not Success then warn(tostring(ErrorMessage)) end
+  end
+end)
 
-	local Object = DequeueObject()
-	if not Object then return end
-	if not IsQueueObjectEligible(Object) then
-		QueuedObjects[Object] = nil
-		return
-	end
-
-	ObjectQueueProcessing = true
-	local Generation = ObjectQueueGeneration
-	task.spawn(function()
-		local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
-		if Generation == ObjectQueueGeneration and not Unloading then
-			if Success then ProcessedObjects[Object] = true end
-			QueuedObjects[Object] = nil
-			ObjectQueueProcessing = false
-			if not Success then warn(tostring(ErrorMessage)) end
-		end
-	end)
+Connections.InstanceHandler = Services.Workspace.DescendantAdded:Connect(function(Object)
+  if not Unloading then Functions.QueueObject(Object) end
 end)
 
 for _, Object in Services.Workspace:GetDescendants() do
-	Functions.QueueObject(Object)
+  Functions.QueueObject(Object)
 end
-
-Connections.InstanceHandler = Services.Workspace.DescendantAdded:Connect(function(Object)
-	if not Unloading then Functions.QueueObject(Object) end
-end)
 
 for _, Player in Services.Players:GetPlayers() do
 	if Player ~= LocalPlayer then
@@ -8683,30 +8696,35 @@ Functions.TriggerPrompt = function(Prompt)
 	if not Ok then warn("[Abysall] AutoInteract prompt failed: " .. tostring(Err)) end
 end
 
-Globals.LastAutoInteractFire = tick()
+local PromptDispatching = setmetatable({}, { __mode = "k" })
+Globals.LastAutoInteractFire = os.clock()
 Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
-	if Unloading then return end
-	local Active = Toggles.AutoInteractToggle.Value or Options.AutoInteractKeybind:GetState()
-    if not Active then return end
-    if tick() - Globals.LastAutoInteractFire < 1/60 then return end
+  if Unloading then return end
+  local Active = Toggles.AutoInteractToggle.Value or Options.AutoInteractKeybind:GetState()
+  if not Active then return end
+  local Now = os.clock()
+  if Now - Globals.LastAutoInteractFire < 0.05 then return end
+  local CurrentRoom = tonumber(LocalPlayer:GetAttribute("CurrentRoom"))
 
-	for _, Prompt in Objects.Prompts do
-		if not IsValidPrompt(Prompt) then continue end
-        if Prompt:GetAttribute("ParentRoom") and tonumber(Prompt:GetAttribute("ParentRoom")) ~= tonumber(LocalPlayer:GetAttribute("CurrentRoom")) then continue end
-
-		if Prompt.Parent and (Prompt.Parent:IsA("BasePart") or Prompt.Parent:IsA("Model")) then
-			local Distance
-			if Prompt.Parent:IsA("BasePart") then
-				Distance = LocalPlayer:DistanceFromCharacter(Prompt.Parent.Position)
-			else
-				Distance = LocalPlayer:DistanceFromCharacter(Prompt.Parent:GetPivot().Position)
-			end
-			if Distance <= Prompt.MaxActivationDistance and Prompt.Enabled or Distance <= Prompt.MaxActivationDistance and Prompt.Name == "LongPushPrompt" or Distance <= Prompt.MaxActivationDistance and Prompt.Name == "BigPropPrompt" then
-				task.spawn(Functions.TriggerPrompt, Prompt)
-			end
-		end
-	end
-    Globals.LastAutoInteractFire = tick()
+  for _, Prompt in Objects.Prompts do
+    if not IsValidPrompt(Prompt) then continue end
+    local ParentRoom = Prompt:GetAttribute("ParentRoom")
+    if ParentRoom and tonumber(ParentRoom) ~= CurrentRoom then continue end
+    local PromptParent = Prompt.Parent
+    if PromptParent and (PromptParent:IsA("BasePart") or PromptParent:IsA("Model")) then
+      local Position = PromptParent:IsA("BasePart") and PromptParent.Position or PromptParent:GetPivot().Position
+      local Distance = LocalPlayer:DistanceFromCharacter(Position)
+      local InRange = Distance <= Prompt.MaxActivationDistance
+      if InRange and (Prompt.Enabled or Prompt.Name == "LongPushPrompt" or Prompt.Name == "BigPropPrompt") and not PromptDispatching[Prompt] then
+        PromptDispatching[Prompt] = true
+        task.spawn(function()
+          Functions.TriggerPrompt(Prompt)
+          PromptDispatching[Prompt] = nil
+        end)
+      end
+    end
+  end
+  Globals.LastAutoInteractFire = Now
 end)
 
 Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTriggered:Connect(function(Object)
@@ -8944,46 +8962,51 @@ Connections.EntityDescendantHandler = Services.Workspace.DescendantAdded:Connect
 	end
 end)
 
-local LastClean = tick()
+local LastClean = os.clock()
+local CleanArrayIndex = 0
+local RemovedConnections = {}
 Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
-	if tick() - LastClean <= 0.5 then return end
-	LastClean = tick()
-
-	local RemovedConnections = {}
-	for _, Array in Objects do
-		local WriteIndex = 0
-		local ArrayLength = #Array
-		for ReadIndex = 1, ArrayLength do
-			local Object = Array[ReadIndex]
-			if Object and Object:IsDescendantOf(Services.Workspace) then
-				WriteIndex += 1
-				Array[WriteIndex] = Object
-			else
-				local Conn = Object and ESPConnections[Object]
-				if Conn then
-					Conn:Disconnect()
-					ESPConnections[Object] = nil
-					RemovedConnections[Conn] = true
-				end
-			end
-		end
-		for ClearIndex = ArrayLength, WriteIndex + 1, -1 do
-			Array[ClearIndex] = nil
-		end
-	end
-
-	local ConnectionWriteIndex = 0
-	local ConnectionCount = #Connections
-	for ReadIndex = 1, ConnectionCount do
-		local Connection = Connections[ReadIndex]
-		if not RemovedConnections[Connection] then
-			ConnectionWriteIndex += 1
-			Connections[ConnectionWriteIndex] = Connection
-		end
-	end
-	for ClearIndex = ConnectionCount, ConnectionWriteIndex + 1, -1 do
-		Connections[ClearIndex] = nil
-	end
+  local Now = os.clock()
+  if Now - LastClean < 1/40 then return end
+  LastClean = Now
+  CleanArrayIndex += 1
+  local Array = ObjectArrays[CleanArrayIndex]
+  local WriteIndex = 0
+  local ArrayLength = #Array
+  for ReadIndex = 1, ArrayLength do
+    local Object = Array[ReadIndex]
+    if Object and Object:IsDescendantOf(Services.Workspace) then
+      WriteIndex += 1
+      Array[WriteIndex] = Object
+    else
+      local Conn = Object and ESPConnections[Object]
+      if Conn then
+        Conn:Disconnect()
+        ESPConnections[Object] = nil
+        LastESPColor[Object] = nil
+        RemovedConnections[Conn] = true
+      end
+    end
+  end
+  for ClearIndex = ArrayLength, WriteIndex + 1, -1 do
+    Array[ClearIndex] = nil
+  end
+  if CleanArrayIndex >= #ObjectArrays then
+    local ConnectionWriteIndex = 0
+    local ConnectionCount = #Connections
+    for ReadIndex = 1, ConnectionCount do
+      local Connection = Connections[ReadIndex]
+      if not RemovedConnections[Connection] then
+        ConnectionWriteIndex += 1
+        Connections[ConnectionWriteIndex] = Connection
+      end
+    end
+    for ClearIndex = ConnectionCount, ConnectionWriteIndex + 1, -1 do
+      Connections[ClearIndex] = nil
+    end
+    table.clear(RemovedConnections)
+    CleanArrayIndex = 0
+  end
 end)
 
 local LastPromptFix = tick()
