@@ -102,6 +102,10 @@ local function CancelOwnedWorker(Worker)
 	if Worker then pcall(task.cancel, Worker) end
 end
 
+local AutoLibraryConnection
+local AutoLibraryRoomConnection
+local AutoBreakerRoomConnection
+local AutoBreakerRoomRoomConnection
 local SkipSeekHotelWorker
 local DisableStairwellCrusherWorker
 local DeleteStairwellCrusherWorker
@@ -151,6 +155,8 @@ local Unloading = false
 
 
 local Globals = {}
+local ESPBlacklist = setmetatable({}, { __mode = "k" })
+local LastESPColor = setmetatable({}, { __mode = "k" })
 local ESPConnections = {}
 local Groupboxes = {}
 local FakePrompts = {}
@@ -1217,9 +1223,6 @@ end
 Globals.PromptContainer = Instance.new("Folder")
 Globals.PromptContainer.Name = "PromptContainer"
 Globals.PromptContainer.Parent = GetHiddenContainer()
-
-local ESPBlacklist = setmetatable({}, { __mode = "k" })
-local LastESPColor = setmetatable({}, { __mode = "k" })
 
 local function UpdateESPColor(Object, Color)
   if LastESPColor[Object] == Color then return end
@@ -9136,10 +9139,10 @@ Library:OnUnload(function()
 	local function CancelFeatureWorker(Worker)
 		if Worker then pcall(task.cancel, Worker) end
 	end
-	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection } do
+	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection, AutoLibraryRoomConnection, AutoBreakerRoomRoomConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
-	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker, SkipSeekMinesWorker, DamSeekWorker } do
+	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker, SkipSeekMinesWorker, DamSeekWorker, AutoLibraryConnection, AutoBreakerRoomConnection } do
 		CancelFeatureWorker(Worker)
 	end
 	SafeUnloadStep(function()
@@ -9321,6 +9324,12 @@ Library:OnUnload(function()
 				Controls.GetMoveVector = Globals.OriginalGetMoveVector
 			end
 		end
+	end)
+
+	SafeUnloadStep(function()
+		if not Abysall or not Abysall.Environment or not Abysall.Environment.hookmetamethod then return end
+		if MainHook then Abysall.Environment.hookmetamethod(game, "__namecall", MainHook) end
+		if OtherHook then Abysall.Environment.hookmetamethod(game, "__index", OtherHook) end
 	end)
 
 	getgenv().Abysall = nil
