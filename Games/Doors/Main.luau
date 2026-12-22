@@ -2025,7 +2025,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 			task.wait(0.05)
 		end
 
-		while AutoLibraryEnabled
+		while AutoLibraryEnabled and not Unloading
 			and AutoLibraryIsActuallyInRoom50()
 			and not AutoLibraryHintPaperObtained do
 
@@ -2046,7 +2046,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 					continue
 				end
 
-				while AutoLibraryEnabled
+				while AutoLibraryEnabled and not Unloading
 					and AutoLibraryIsActuallyInRoom50()
 					and not AutoLibraryHintPaperObtained
 					and AutoLibraryLiveHintBook.Parent
@@ -2102,7 +2102,7 @@ Toggles.AutoLibrary:OnChanged(function(AutoLibraryEnabled)
 				and AutoLibraryIsInRoom50(AutoLibraryHintPaper)
 				and AutoLibraryIsActuallyInRoom50() then
 
-				while AutoLibraryEnabled
+				while AutoLibraryEnabled and not Unloading
 					and AutoLibraryIsActuallyInRoom50()
 					and not AutoLibraryHintPaperObtained
 					and AutoLibraryHintPaper.Parent
@@ -2309,7 +2309,7 @@ Toggles.AutoBreakerRoom:OnChanged(function(AutoBreakerRoomEnabled)
 				local AutoBreakerRoomInitialLeverCFrame = AutoBreakerRoomGetLeverCFrame()
 				local AutoBreakerRoomLeverEndTime = os.clock() + 10
 
-				while AutoBreakerRoomEnabled
+				while AutoBreakerRoomEnabled and not Unloading
 					and AutoBreakerRoomIsActuallyInRoom100()
 					and AutoBreakerRoomIsInRoom100(AutoBreakerRoomLever)
 					and os.clock() < AutoBreakerRoomLeverEndTime do
