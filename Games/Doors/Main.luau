@@ -4883,7 +4883,7 @@ Groupboxes.Halloween_Misc = Tabs.Halloween:AddLeftGroupbox("Exploits / Anti")
 --[[
  Groupboxes.Halloween_Misc:AddButton({
 	Text = "Candy Farm",
-	Func = function() loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Games/Doors/verity%27s%20auto%20farm.txt")) end,
+	Func = function() LoadRemote(BaseUrl .. "Games/Doors/verity%27s%20auto%20farm.txt") end,
 	DoubleClick = false,
 	Tooltip = "By Indexell."
 }) 
@@ -6615,7 +6615,11 @@ Groupboxes.Floors_Farming:AddButton({
 	Tooltip = "Copies the death farm loadstring to your clipboard.",
 	Func = function()
 		toclipboard([==[
-					loadstring(game:HttpGet("https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau"))()
+local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+if Success and type(Source) == "string" then
+  local Chunk = loadstring(Source)
+  if type(Chunk) == "function" then Chunk() end
+end
 	]==])
 		Library:Notify("Loadstring has been copied to your clipboard.")
 	end,
