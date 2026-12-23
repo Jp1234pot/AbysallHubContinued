@@ -9448,6 +9448,2283 @@ end)
 
 
 
+do
+	local XmasOk, XmasError = pcall(function()
+	local XmasUnloaded = false
+	local OriginalNotify = Functions.Notify
+	local NotifyWrapper
+	local CleanupChristmas
+	Library:OnUnload(function()
+		if CleanupChristmas then
+			CleanupChristmas()
+		elseif NotifyWrapper and Functions.Notify == NotifyWrapper then
+			Functions.Notify = OriginalNotify
+		end
+	end)
+	local function RuntimeSpawn(Callback, ...)
+		return task.spawn(Callback, ...)
+	end
+	local function RuntimeDelay(Seconds, Callback, ...)
+		return task.delay(Seconds, Callback, ...)
+	end
+	local UserInputService = Services.UserInputService
+	local GuiService = Services.GuiService
+	local SoundService = Services.SoundService
+
+	local Palette = {
+		Pine = Color3.fromRGB(18, 64, 34),
+		Leaf = Color3.fromRGB(38, 140, 60),
+		Red = Color3.fromRGB(200, 30, 40),
+		White = Color3.fromRGB(245, 247, 255),
+		Gold = Color3.fromRGB(255, 205, 70),
+		Ice = Color3.fromRGB(196, 228, 255),
+		Brown = Color3.fromRGB(110, 70, 40),
+		Blue = Color3.fromRGB(60, 120, 230),
+	}
+	local BulbColors = { Palette.Red, Palette.Leaf, Palette.Gold, Palette.Blue, Palette.White }
+	local RecolorColors = { Palette.Pine, Palette.Red, Palette.White, Palette.Gold }
+	local OrnamentColors = { Palette.Red, Palette.Gold, Palette.Blue, Palette.White }
+	local PresentColors = { Palette.Red, Palette.Leaf, Palette.Blue, Palette.White }
+
+	local SpriteColors = {
+		G = Palette.Pine,
+		g = Palette.Leaf,
+		R = Palette.Red,
+		W = Palette.White,
+		Y = Palette.Gold,
+		B = Palette.Brown,
+	}
+	local SpriteMaps = {
+		Tree = { "....Y....", "...GgG...", "..GgGRG..", "...GGGg..", "..GRGGGg.", ".GGgGGRGG", "....B....", "....B...." },
+		Cane = { "..WRW.", ".R...R", ".W....", ".R....", ".W....", ".R....", ".W....", ".R...." },
+		Present = { "..YYY..", "..Y.Y..", "RRRYRRR", "RRRYRRR", "YYYYYYY", "RRRYRRR", "RRRYRRR" },
+		Star = { "...Y...", "..YYY..", "YYYYYYY", ".YYYYY.", "..YYY..", ".YY.YY.", "Y.....Y" },
+		Flake = { "...W...", ".W.W.W.", "..WWW..", "WWWWWWW", "..WWW..", ".W.W.W.", "...W..." },
+	}
+	local SpriteKeys = { "Star", "Flake", "Cane", "Tree", "Present" }
+
+	local ThemeValues = {
+		BackgroundColor = Color3.fromRGB(12, 28, 18),
+		MainColor = Color3.fromRGB(20, 42, 28),
+		AccentColor = Color3.fromRGB(205, 40, 52),
+		OutlineColor = Color3.fromRGB(66, 120, 78),
+		FontColor = Color3.fromRGB(250, 246, 236),
+		YellowColor = Color3.fromRGB(255, 205, 70),
+	}
+
+	local SoundDefs = {
+		Button = { Id = "rbxassetid://5852470908", Speeds = { 1.0, 1.122, 1.26, 1.498, 1.682 }, Cycle = true, Length = 1.5 },
+		ToggleOn = { Id = "rbxassetid://100156067670983", Speeds = { 1.498 }, Length = 1.5 },
+		ToggleOff = { Id = "rbxassetid://139726388352120", Speeds = { 1.0 }, Length = 1.5 },
+		Dropdown = { Id = "rbxassetid://136357088509992", Speeds = { 1.26, 1.682 }, Cycle = true, Length = 1.5 },
+		Tab = { Id = "rbxassetid://121686921210426", Speeds = { 1.122, 1.26, 1.498 }, Cycle = true, Length = 1.5 },
+		Notify = { Id = "rbxassetid://123134993170328", Speeds = { 1.0 }, Chord = true, Length = 2 },
+	}
+
+	local PileCell = 4
+
+	local XmasState = {
+		ReadyAt = os.clock() + 3,
+		LastSpecific = 0,
+		Silent = false,
+		Heights = {},
+		Fall = {},
+		Edge = {},
+		Bulbs = {},
+		NextBlink = 0,
+		BlinkPhase = 0,
+		Accumulator = 0,
+		SizeToken = 0,
+		SoundToken = 0,
+		SoundsActive = false,
+		Warned = false,
+		Counters = {},
+		LastKind = {},
+		LastAny = 0,
+		ActiveSounds = 0,
+	}
+	local XmasConns = {}
+	local Hooked = setmetatable({}, { __mode = "k" })
+	local TabButtons = setmetatable({}, { __mode = "k" })
+
+	local Overlay, PileHolder, FlakeHolder, DecorHolder, SizeConn, LoopConn, SoundConn, MainFrame
+	local PlaySound, Refresh, ScheduleRebuild
+
+	local function On(Name)
+		local Toggle = Toggles[Name]
+		return Toggle ~= nil and Toggle.Value == true
+	end
+	local function MasterOn()
+		return On("XmasMaster")
+	end
+	local function Feature(Name)
+		return MasterOn() and On(Name)
+	end
+	local function RandomName()
+		return Abysall.ESPLibrary:GenerateRandomString()
+	end
+	local function Shuffle(List)
+		for Index = #List, 2, -1 do
+			local Other = math.random(Index)
+			List[Index], List[Other] = List[Other], List[Index]
+		end
+		return List
+	end
+	local function Truncate(List, Limit)
+		for Index = #List, Limit + 1, -1 do
+			List[Index] = nil
+		end
+	end
+
+	local function BuildSprite(Parent, Rows, Px, Position, Anchor)
+		local Holder = Instance.new("Frame")
+		Holder.BackgroundTransparency = 1
+		Holder.BorderSizePixel = 0
+		Holder.Active = false
+		Holder.Size = UDim2.fromOffset(#Rows[1] * Px, #Rows * Px)
+		Holder.Position = Position
+		if Anchor then
+			Holder.AnchorPoint = Anchor
+		end
+		for RowIndex, Row in ipairs(Rows) do
+			local Column = 1
+			while Column <= #Row do
+				local Char = Row:sub(Column, Column)
+				if Char == "." then
+					Column += 1
+				else
+					local Finish = Column
+					while Finish < #Row and Row:sub(Finish + 1, Finish + 1) == Char do
+						Finish += 1
+					end
+					local Pixel = Instance.new("Frame")
+					Pixel.BorderSizePixel = 0
+					Pixel.Active = false
+					Pixel.BackgroundColor3 = SpriteColors[Char]
+					Pixel.Position = UDim2.fromOffset((Column - 1) * Px, (RowIndex - 1) * Px)
+					Pixel.Size = UDim2.fromOffset((Finish - Column + 1) * Px, Px)
+					Pixel.Parent = Holder
+					Column = Finish + 1
+				end
+			end
+		end
+		Holder.Parent = Parent
+		return Holder
+	end
+
+	local function ApplyTheme()
+		local Scheme = Library.Scheme
+		if type(Scheme) ~= "table" then
+			return
+		end
+		local Wanted = MasterOn() and On("XmasTheme")
+		local WantFont = Wanted and On("XmasPixelFont")
+		local Changed = false
+		if Wanted then
+			if not XmasState.SavedScheme then
+				XmasState.SavedScheme = {}
+				for Key in pairs(ThemeValues) do
+					XmasState.SavedScheme[Key] = Scheme[Key]
+				end
+				for Key, Value in pairs(ThemeValues) do
+					Scheme[Key] = Value
+				end
+				Changed = true
+			end
+		elseif XmasState.SavedScheme then
+			for Key, Value in pairs(XmasState.SavedScheme) do
+				Scheme[Key] = Value
+			end
+			XmasState.SavedScheme = nil
+			Changed = true
+		end
+		if WantFont then
+			if XmasState.SavedFont == nil then
+				XmasState.SavedFont = Scheme.Font or false
+				Scheme.Font = Font.fromEnum(Enum.Font.Arcade)
+				Changed = true
+			end
+		elseif XmasState.SavedFont ~= nil then
+			if XmasState.SavedFont then
+				Scheme.Font = XmasState.SavedFont
+			end
+			XmasState.SavedFont = nil
+			Changed = true
+		end
+		if Changed then
+			pcall(function()
+				Library:UpdateColorsUsingRegistry()
+			end)
+		end
+	end
+
+	local function GetMain()
+		if MainFrame and MainFrame.Parent then
+			return MainFrame
+		end
+		MainFrame = nil
+		local Screen = Library.ScreenGui
+		if not Screen then
+			return nil
+		end
+		local Best, Area = nil, 0
+		local ScreenSize = Screen.AbsoluteSize
+		for _, Child in ipairs(Screen:GetChildren()) do
+			if Child:IsA("GuiObject") then
+				if Child.Name == "Main" then
+					MainFrame = Child
+					return MainFrame
+				end
+				local Size = Child.AbsoluteSize
+				local Covers = Size.X >= ScreenSize.X * 0.95 and Size.Y >= ScreenSize.Y * 0.95
+				if not Covers and Size.X * Size.Y > Area then
+					Area = Size.X * Size.Y
+					Best = Child
+				end
+			end
+		end
+		MainFrame = Best
+		return MainFrame
+	end
+
+	local function UiScale()
+		local Found = MainFrame and MainFrame:FindFirstChildOfClass("UIScale")
+		if not Found and Library.ScreenGui then
+			Found = Library.ScreenGui:FindFirstChildOfClass("UIScale")
+		end
+		if Found and Found.Scale > 0 then
+			return Found.Scale
+		end
+		return 1
+	end
+
+	local function OverlaySize()
+		if not Overlay then
+			return 600, 400
+		end
+		local Scale = UiScale()
+		local Size = Overlay.AbsoluteSize
+		if Size.X < 20 or Size.Y < 20 then
+			return 600, 400
+		end
+		return Size.X / Scale, Size.Y / Scale
+	end
+
+	local function RespawnFlake(Flake, Edge, Initial)
+		local Width, Height = OverlaySize()
+		Flake.X = math.random() * Width
+		Flake.Resting = nil
+		Flake.Frame.Visible = true
+		if Edge then
+			Flake.Y = -12 - math.random() * 30
+			Flake.Speed = 30 + math.random() * 30
+		else
+			Flake.Y = Initial and math.random() * Height or (-6 - math.random() * 20)
+			Flake.Speed = 24 + math.random() * 40
+		end
+		Flake.Frame.Position = UDim2.fromOffset(math.floor(Flake.X / 2) * 2, math.floor(Flake.Y / 2) * 2)
+	end
+
+	local function CreateFlake()
+		local Frame = Instance.new("Frame")
+		Frame.BorderSizePixel = 0
+		Frame.Active = false
+		Frame.BackgroundColor3 = Palette.White
+		if math.random() < 0.35 then
+			Frame.Size = UDim2.fromOffset(6, 2)
+			local Arm = Instance.new("Frame")
+			Arm.BorderSizePixel = 0
+			Arm.Active = false
+			Arm.BackgroundColor3 = Palette.White
+			Arm.Size = UDim2.fromOffset(2, 6)
+			Arm.Position = UDim2.fromOffset(2, -2)
+			Arm.Parent = Frame
+		else
+			Frame.Size = UDim2.fromOffset(2, 2)
+		end
+		Frame.Parent = FlakeHolder
+		return { Frame = Frame, X = 0, Y = 0, Speed = 30, Drift = 6 + math.random() * 10, Phase = math.random() * 6.28, Wob = 1 + math.random() * 2 }
+	end
+
+	local function SetFlakes(List, Count, Edge)
+		while #List > Count do
+			local Flake = table.remove(List)
+			Flake.Frame:Destroy()
+		end
+		while #List < Count do
+			local Flake = CreateFlake()
+			RespawnFlake(Flake, Edge, true)
+			List[#List + 1] = Flake
+		end
+	end
+
+	local function BuildPile()
+		if not PileHolder or not Overlay then
+			return
+		end
+		PileHolder:ClearAllChildren()
+		local Width = math.floor(OverlaySize())
+		if Width < 40 then
+			return
+		end
+		local Columns = math.ceil(Width / PileCell)
+		local Heights = {}
+		local Current = 6
+		for Index = 1, Columns do
+			Current = math.clamp(Current + math.random(-1, 1) * 2, 4, 12)
+			Heights[Index] = Current
+		end
+		XmasState.Heights = Heights
+		local Start = 1
+		for Index = 2, Columns + 1 do
+			if Index > Columns or Heights[Index] ~= Heights[Start] then
+				local Block = Instance.new("Frame")
+				Block.BorderSizePixel = 0
+				Block.Active = false
+				Block.BackgroundColor3 = Palette.White
+				Block.Position = UDim2.fromOffset((Start - 1) * PileCell, 0)
+				Block.Size = UDim2.fromOffset((Index - Start) * PileCell, Heights[Start])
+				Block.Parent = PileHolder
+				local Shade = Instance.new("Frame")
+				Shade.BorderSizePixel = 0
+				Shade.Active = false
+				Shade.BackgroundColor3 = Palette.Ice
+				Shade.Position = UDim2.new(0, 0, 1, -2)
+				Shade.Size = UDim2.new(1, 0, 0, 2)
+				Shade.Parent = Block
+				Start = Index
+			end
+		end
+		local X = 12
+		while X < Width - 12 do
+			local Column = math.clamp(math.floor(X / PileCell) + 1, 1, Columns)
+			local Top = Heights[Column]
+			for Segment = 1, math.random(2, 4) do
+				local PieceWidth = Segment <= 2 and 4 or 2
+				local Piece = Instance.new("Frame")
+				Piece.BorderSizePixel = 0
+				Piece.Active = false
+				Piece.BackgroundColor3 = Palette.Ice
+				Piece.BackgroundTransparency = 0.12
+				Piece.Position = UDim2.fromOffset(X + (4 - PieceWidth) / 2, Top + (Segment - 1) * 4)
+				Piece.Size = UDim2.fromOffset(PieceWidth, 4)
+				Piece.Parent = PileHolder
+			end
+			X += math.random(26, 64)
+		end
+	end
+
+	local function BuildDecor()
+		DecorHolder:ClearAllChildren()
+		table.clear(XmasState.Bulbs)
+		local Wire = Instance.new("Frame")
+		Wire.BorderSizePixel = 0
+		Wire.Active = false
+		Wire.BackgroundColor3 = Palette.Pine
+		Wire.AnchorPoint = Vector2.new(0, 1)
+		Wire.Position = UDim2.new(0, 0, 1, -5)
+		Wire.Size = UDim2.new(1, 0, 0, 1)
+		Wire.Parent = DecorHolder
+		local Count = 26
+		for Index = 1, Count do
+			local Bulb = Instance.new("Frame")
+			Bulb.BorderSizePixel = 0
+			Bulb.Active = false
+			Bulb.AnchorPoint = Vector2.new(0.5, 1)
+			Bulb.Position = UDim2.new((Index - 0.5) / Count, 0, 1, -1)
+			Bulb.Size = UDim2.fromOffset(4, 4)
+			Bulb.BackgroundColor3 = BulbColors[(Index % #BulbColors) + 1]
+			Bulb.Parent = DecorHolder
+			XmasState.Bulbs[#XmasState.Bulbs + 1] = { Frame = Bulb, Index = Index }
+		end
+		BuildSprite(DecorHolder, SpriteMaps.Tree, 2, UDim2.new(0, 8, 1, -24))
+		BuildSprite(DecorHolder, SpriteMaps.Present, 2, UDim2.new(0, 30, 1, -20))
+		BuildSprite(DecorHolder, SpriteMaps.Cane, 2, UDim2.new(0, 48, 1, -24))
+		BuildSprite(DecorHolder, SpriteMaps.Tree, 2, UDim2.new(1, -8, 1, -24), Vector2.new(1, 0))
+		BuildSprite(DecorHolder, SpriteMaps.Present, 2, UDim2.new(1, -30, 1, -20), Vector2.new(1, 0))
+		BuildSprite(DecorHolder, SpriteMaps.Cane, 2, UDim2.new(1, -48, 1, -24), Vector2.new(1, 0))
+	end
+
+	local function Step(Delta)
+		if XmasUnloaded or not Overlay or not Overlay.Parent then
+			return
+		end
+		XmasState.Accumulator += Delta
+		if XmasState.Accumulator < 1 / 30 then
+			return
+		end
+		local Elapsed = XmasState.Accumulator
+		XmasState.Accumulator = 0
+		if not MainFrame or not MainFrame.Visible then
+			return
+		end
+		local Width, Height = OverlaySize()
+		local Clock = os.clock()
+		for _, Flake in ipairs(XmasState.Edge) do
+			if Flake.Resting then
+				if Clock >= Flake.Resting then
+					RespawnFlake(Flake, true)
+				end
+			else
+				Flake.Y += Flake.Speed * Elapsed
+				local Heights = XmasState.Heights
+				local Column = math.clamp(math.floor(Flake.X / PileCell) + 1, 1, math.max(1, #Heights))
+				local Land = (Heights[Column] or 6) - 3
+				if Flake.Y >= Land then
+					Flake.Frame.Visible = false
+					Flake.Resting = Clock + 0.2 + math.random() * 1.2
+				else
+					Flake.Frame.Position = UDim2.fromOffset(math.floor(Flake.X / 2) * 2, math.floor(Flake.Y / 2) * 2)
+				end
+			end
+		end
+		for _, Flake in ipairs(XmasState.Fall) do
+			Flake.Y += Flake.Speed * Elapsed
+			Flake.X += math.sin(Clock * Flake.Wob + Flake.Phase) * Flake.Drift * Elapsed
+			if Flake.Y > Height + 4 or Flake.X < -6 or Flake.X > Width + 6 then
+				RespawnFlake(Flake, false)
+			else
+				Flake.Frame.Position = UDim2.fromOffset(math.floor(Flake.X / 2) * 2, math.floor(Flake.Y / 2) * 2)
+			end
+		end
+		if DecorHolder and DecorHolder.Visible and Clock >= XmasState.NextBlink then
+			XmasState.NextBlink = Clock + 0.7
+			XmasState.BlinkPhase += 1
+			for _, Bulb in ipairs(XmasState.Bulbs) do
+				Bulb.Frame.BackgroundColor3 = BulbColors[((Bulb.Index + XmasState.BlinkPhase) % #BulbColors) + 1]
+			end
+		end
+	end
+
+	local function DestroyOverlay()
+		XmasState.SizeToken += 1
+		if LoopConn then
+			LoopConn:Disconnect()
+			LoopConn = nil
+		end
+		if SizeConn then
+			SizeConn:Disconnect()
+			SizeConn = nil
+		end
+		if Overlay then
+			Overlay:Destroy()
+		end
+		Overlay, PileHolder, FlakeHolder, DecorHolder = nil, nil, nil, nil
+		table.clear(XmasState.Fall)
+		table.clear(XmasState.Edge)
+		table.clear(XmasState.Bulbs)
+		table.clear(XmasState.Heights)
+	end
+
+	local function MakeHolder(Name)
+		local Holder = Instance.new("Frame")
+		Holder.Name = Name
+		Holder.BackgroundTransparency = 1
+		Holder.BorderSizePixel = 0
+		Holder.Active = false
+		Holder.Size = UDim2.fromScale(1, 1)
+		Holder.Parent = Overlay
+		return Holder
+	end
+
+	local function EnsureOverlay()
+		local Frame = GetMain()
+		if not Frame then
+			if not XmasState.Warned then
+				XmasState.Warned = true
+				Functions.Notify({ Title = "Christmas window effects unavailable.", Body = "The Obsidian window frame could not be located." })
+			end
+			return false
+		end
+		if Overlay and Overlay.Parent == Frame then
+			return true
+		end
+		DestroyOverlay()
+		Overlay = Instance.new("Frame")
+		Overlay.Name = RandomName()
+		Overlay.BackgroundTransparency = 1
+		Overlay.BorderSizePixel = 0
+		Overlay.Active = false
+		Overlay.ClipsDescendants = false
+		Overlay.Size = UDim2.fromScale(1, 1)
+		Overlay.ZIndex = 100
+		Overlay.Parent = Frame
+		PileHolder = MakeHolder("Pile")
+		DecorHolder = MakeHolder("Decor")
+		FlakeHolder = MakeHolder("Flakes")
+		SizeConn = Frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			if XmasUnloaded then
+				return
+			end
+			XmasState.SizeToken += 1
+			local Token = XmasState.SizeToken
+			RuntimeDelay(0.25, function()
+				if Token == XmasState.SizeToken and Overlay then
+					BuildPile()
+				end
+			end)
+		end)
+		BuildPile()
+		BuildDecor()
+		return true
+	end
+
+	local function UpdateOverlay()
+		local Accumulation = Feature("XmasSnowAccum")
+		local Snowfall = Feature("XmasSnowfall")
+		local Decorations = Feature("XmasDecorations")
+		if not (Accumulation or Snowfall or Decorations) then
+			DestroyOverlay()
+			return
+		end
+		if not EnsureOverlay() then
+			return
+		end
+		PileHolder.Visible = Accumulation
+		DecorHolder.Visible = Decorations
+		SetFlakes(XmasState.Edge, Accumulation and 14 or 0, true)
+		local Amount = Options.XmasSnowAmount and math.floor(Options.XmasSnowAmount.Value) or 30
+		SetFlakes(XmasState.Fall, Snowfall and Amount or 0, false)
+		if Accumulation or Snowfall or Decorations then
+			if not LoopConn then
+				LoopConn = RunService.RenderStepped:Connect(Step)
+			end
+		end
+	end
+
+	local Pool = {}
+	local PoolIndex = 0
+	local ContentProvider = game:GetService("ContentProvider")
+
+	local function BuildPool()
+		if #Pool > 0 then
+			return
+		end
+		local Loading = {}
+		local Seen = {}
+		for _, Definition in pairs(SoundDefs) do
+			if not Seen[Definition.Id] then
+				Seen[Definition.Id] = true
+				Loading[#Loading + 1] = Definition.Id
+			end
+		end
+		for Index = 1, 8 do
+			local Sound = Instance.new("Sound")
+			Sound.Name = RandomName()
+			Sound.SoundId = SoundDefs.Button.Id
+			Sound.Volume = 0
+			Sound.Parent = SoundService
+			Pool[Index] = { Sound = Sound, Token = 0 }
+		end
+		RuntimeSpawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync(Loading)
+			end)
+		end)
+	end
+
+	local function DestroyPool()
+		for _, Slot in ipairs(Pool) do
+			Slot.Token += 1
+			Slot.Sound:Destroy()
+		end
+		table.clear(Pool)
+	end
+
+	local function Emit(Id, Speed, Volume, Length)
+		if #Pool == 0 then
+			return
+		end
+		PoolIndex = PoolIndex % #Pool + 1
+		local Slot = Pool[PoolIndex]
+		local Sound = Slot.Sound
+		Slot.Token += 1
+		local Token = Slot.Token
+		Sound:Stop()
+		if Sound.SoundId ~= Id then
+			Sound.SoundId = Id
+		end
+		Sound.Volume = Volume
+		Sound.PlaybackSpeed = Speed
+		Sound.TimePosition = 0
+		Sound:Play()
+		RuntimeDelay(Length, function()
+			if Slot.Token == Token and Sound.Parent then
+				Sound:Stop()
+			end
+		end)
+	end
+
+	PlaySound = function(Kind, Force)
+		if not Force then
+			if not Feature("XmasSounds") or os.clock() < XmasState.ReadyAt then
+				return
+			end
+		end
+		local Definition = SoundDefs[Kind]
+		if not Definition then
+			return
+		end
+		local Now = os.clock()
+		if Now - (XmasState.LastKind[Kind] or 0) < 0.05 then
+			return
+		end
+		XmasState.LastKind[Kind] = Now
+		BuildPool()
+		local Volume = (Options.XmasSoundVolume and Options.XmasSoundVolume.Value or 50) / 100
+		local Id = Definition.Id
+		local Custom = Options.XmasSoundId and Options.XmasSoundId.Value
+		if type(Custom) == "string" and Custom:match("^%d+$") then
+			Id = "rbxassetid://" .. Custom
+		end
+		local Speed = Definition.Speeds[1]
+		if Definition.Cycle then
+			XmasState.Counters[Kind] = (XmasState.Counters[Kind] or 0) % #Definition.Speeds + 1
+			Speed = Definition.Speeds[XmasState.Counters[Kind]]
+		end
+		Emit(Id, Speed, Volume, Definition.Length)
+		if Definition.Chord then
+			local Token = XmasState.SoundToken
+			RuntimeDelay(0.12, function()
+				if Token == XmasState.SoundToken and Feature("XmasSounds") then
+					Emit(Id, Definition.Speeds[2] or Definition.Speeds[1] * 1.5, Volume, Definition.Length)
+				end
+			end)
+		end
+	end
+
+	local function Specific()
+		XmasState.LastSpecific = os.clock()
+	end
+
+	local Wrapped = {}
+
+	local function WrapSetValue(Object, Kind)
+		if Hooked[Object] or type(Object.SetValue) ~= "function" then
+			return
+		end
+		Hooked[Object] = true
+		local Original = Object.SetValue
+		Wrapped[#Wrapped + 1] = { Object = Object, Own = rawget(Object, "SetValue") }
+		Object.SetValue = function(Self, ...)
+			local Before = Self.Value
+			local Results = table.pack(Original(Self, ...))
+			if not (XmasUnloaded or XmasState.Silent) then
+				local After = Self.Value
+				if Kind == "Toggle" then
+					if After ~= Before then
+						Specific()
+						PlaySound(After and "ToggleOn" or "ToggleOff")
+					end
+				elseif type(After) == "table" or After ~= Before then
+					Specific()
+					PlaySound("Dropdown")
+				end
+			end
+			return table.unpack(Results, 1, Results.n)
+		end
+	end
+
+	local function HookElements()
+		for _, Toggle in pairs(Toggles) do
+			if type(Toggle) == "table" then
+				WrapSetValue(Toggle, "Toggle")
+			end
+		end
+		for _, Option in pairs(Options) do
+			if type(Option) == "table" and Option.Type == "Dropdown" then
+				WrapSetValue(Option, "Dropdown")
+			end
+		end
+	end
+
+	local function HookTabs()
+		local TabList = Library.Tabs
+		if type(TabList) ~= "table" then
+			return
+		end
+		for _, Tab in pairs(TabList) do
+			if type(Tab) == "table" and not Hooked[Tab] and typeof(Tab.Button) == "Instance" and Tab.Button:IsA("GuiButton") then
+				Hooked[Tab] = true
+				TabButtons[Tab.Button] = true
+				XmasConns[#XmasConns + 1] = Tab.Button.MouseButton1Click:Connect(function()
+					if XmasUnloaded then
+						return
+					end
+					Specific()
+					PlaySound("Tab")
+				end)
+			end
+		end
+	end
+
+	local function VisibleChain(Object, Screen)
+		local Parent = Object.Parent
+		while Parent and Parent ~= Screen do
+			if Parent:IsA("GuiObject") and not Parent.Visible then
+				return false
+			end
+			Parent = Parent.Parent
+		end
+		return true
+	end
+
+	local function OnInput(Input)
+		if XmasUnloaded then
+			return
+		end
+		if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local Screen = Library.ScreenGui
+		if not Screen or not Screen.Enabled then
+			return
+		end
+		HookElements()
+		HookTabs()
+		local Point = Vector2.new(Input.Position.X, Input.Position.Y)
+		if Screen.IgnoreGuiInset then
+			Point += GuiService:GetGuiInset()
+		end
+		local Best, BestZ
+		for _, Object in ipairs(Screen:GetDescendants()) do
+			if Object:IsA("GuiButton") and Object.Visible and not TabButtons[Object] then
+				local Position, Size = Object.AbsolutePosition, Object.AbsoluteSize
+				if Size.X > 0 and Point.X >= Position.X and Point.X <= Position.X + Size.X and Point.Y >= Position.Y and Point.Y <= Position.Y + Size.Y then
+					if VisibleChain(Object, Screen) and (not BestZ or Object.ZIndex >= BestZ) then
+						Best = Object
+						BestZ = Object.ZIndex
+					end
+				end
+			end
+		end
+		if Best then
+			local ClickedAt = os.clock()
+			local Token = XmasState.SoundToken
+			RuntimeDelay(0.06, function()
+				if Token == XmasState.SoundToken and Feature("XmasSounds") and XmasState.LastSpecific < ClickedAt then
+					PlaySound("Button")
+				end
+			end)
+		end
+	end
+
+	local function UpdateSounds()
+		if Feature("XmasSounds") then
+			if not XmasState.SoundsActive then
+				XmasState.SoundToken += 1
+				XmasState.SoundsActive = true
+			end
+			HookElements()
+			HookTabs()
+			BuildPool()
+			if not SoundConn then
+				SoundConn = UserInputService.InputBegan:Connect(OnInput)
+			end
+		else
+			if XmasState.SoundsActive then
+				XmasState.SoundToken += 1
+				XmasState.SoundsActive = false
+			end
+			if SoundConn then
+				SoundConn:Disconnect()
+				SoundConn = nil
+			end
+			DestroyPool()
+		end
+	end
+	local NotifyGui, NotifyHolder
+	local NotifyList = {}
+	local NotifyOrder = 0
+	local CandyColors
+
+	local function DestroyNotifications()
+		for _, Item in ipairs(NotifyList) do
+			Item.Dead = true
+			if Item.DurationConn then
+				Item.DurationConn:Disconnect()
+				Item.DurationConn = nil
+			end
+		end
+		table.clear(NotifyList)
+		if NotifyGui then
+			NotifyGui:Destroy()
+		end
+		NotifyGui, NotifyHolder = nil, nil
+	end
+
+	local function EnsureNotifyGui()
+		if NotifyGui and NotifyGui.Parent then
+			return true
+		end
+		local Parent = Library.ScreenGui and Library.ScreenGui.Parent
+		if not Parent then
+			return false
+		end
+		NotifyGui = Instance.new("ScreenGui")
+		NotifyGui.Name = RandomName()
+		NotifyGui.ResetOnSpawn = false
+		NotifyGui.IgnoreGuiInset = true
+		NotifyGui.DisplayOrder = 32767
+		NotifyGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		NotifyGui.Parent = Parent
+		NotifyHolder = Instance.new("Frame")
+		NotifyHolder.BackgroundTransparency = 1
+		NotifyHolder.BorderSizePixel = 0
+		NotifyHolder.AnchorPoint = Vector2.new(1, 0)
+		NotifyHolder.Position = UDim2.new(1, -16, 0, 60)
+		NotifyHolder.Size = UDim2.new(0, 320, 1, -80)
+		NotifyHolder.Parent = NotifyGui
+		local Layout = Instance.new("UIListLayout")
+		Layout.SortOrder = Enum.SortOrder.LayoutOrder
+		Layout.Padding = UDim.new(0, 12)
+		Layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		Layout.VerticalAlignment = Enum.VerticalAlignment.Top
+		Layout.Parent = NotifyHolder
+		return true
+	end
+
+	local function Dismiss(Item)
+		if Item.Dead then
+			return
+		end
+		Item.Dead = true
+		if Item.DurationConn then
+			Item.DurationConn:Disconnect()
+			Item.DurationConn = nil
+		end
+		local Index = table.find(NotifyList, Item)
+		if Index then
+			table.remove(NotifyList, Index)
+		end
+		if Item.Inner and Item.Inner.Parent then
+			Services.TweenService:Create(Item.Inner, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(340, 0) }):Play()
+		end
+		RuntimeDelay(0.4, function()
+			if Item.Wrap then
+				Item.Wrap:Destroy()
+			end
+			if #NotifyList == 0 and NotifyGui then
+				DestroyNotifications()
+			end
+		end)
+	end
+
+	local function MakeLabel(Parent, Position, Size, Text, TextSize, Color)
+		local Label = Instance.new("TextLabel")
+		Label.BackgroundTransparency = 1
+		Label.BorderSizePixel = 0
+		Label.Position = Position
+		Label.Size = Size
+		Label.Font = Enum.Font.Arcade
+		Label.Text = Text
+		Label.TextSize = TextSize
+		Label.TextColor3 = Color
+		Label.TextXAlignment = Enum.TextXAlignment.Left
+		Label.TextYAlignment = Enum.TextYAlignment.Top
+		Label.TextTruncate = Enum.TextTruncate.AtEnd
+		Label.Parent = Parent
+		return Label
+	end
+
+	local function ShowNotification(Settings)
+		if not EnsureNotifyGui() then
+			error("notification container unavailable")
+		end
+		if #NotifyList >= 6 then
+			Dismiss(NotifyList[1])
+		end
+		if not CandyColors then
+			local Points = {}
+			for Band = 0, 9 do
+				local Color = Band % 2 == 0 and Palette.Red or Palette.White
+				Points[#Points + 1] = ColorSequenceKeypoint.new(Band == 0 and 0 or Band / 10 + 0.0001, Color)
+				Points[#Points + 1] = ColorSequenceKeypoint.new(Band == 9 and 1 or (Band + 1) / 10, Color)
+			end
+			CandyColors = ColorSequence.new(Points)
+		end
+		NotifyOrder += 1
+		local Item = { Dead = false }
+		local Wrap = Instance.new("Frame")
+		Wrap.BackgroundTransparency = 1
+		Wrap.BorderSizePixel = 0
+		Wrap.Size = UDim2.fromOffset(300, 78)
+		Wrap.LayoutOrder = NotifyOrder
+		Wrap.Parent = NotifyHolder
+		local Inner = Instance.new("Frame")
+		Inner.BackgroundColor3 = Palette.Pine
+		Inner.BorderSizePixel = 0
+		Inner.Size = UDim2.fromScale(1, 1)
+		Inner.Position = UDim2.fromOffset(340, 0)
+		Inner.Parent = Wrap
+		local Stroke = Instance.new("UIStroke")
+		Stroke.Color = Palette.Gold
+		Stroke.Thickness = 2
+		Stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		Stroke.Parent = Inner
+		local Strip = Instance.new("Frame")
+		Strip.BorderSizePixel = 0
+		Strip.BackgroundColor3 = Palette.White
+		Strip.Size = UDim2.new(1, 0, 0, 6)
+		Strip.Parent = Inner
+		local Gradient = Instance.new("UIGradient")
+		Gradient.Color = CandyColors
+		Gradient.Parent = Strip
+		local X = 6
+		while X < 280 do
+			local Width = math.random(3, 7) * 6
+			local Height = math.random(2, 4) * 2
+			local Block = Instance.new("Frame")
+			Block.BorderSizePixel = 0
+			Block.BackgroundColor3 = Palette.White
+			Block.ZIndex = 2
+			Block.Position = UDim2.fromOffset(X, 4 - Height)
+			Block.Size = UDim2.fromOffset(Width, Height)
+			Block.Parent = Inner
+			X += Width - 4 + math.random(0, 10)
+		end
+		BuildSprite(Inner, SpriteMaps.Tree, 4, UDim2.fromOffset(12, 20))
+		BuildSprite(Inner, SpriteMaps.Star, 2, UDim2.fromOffset(278, 14))
+		MakeLabel(Inner, UDim2.fromOffset(60, 14), UDim2.fromOffset(212, 18), tostring(Settings.Title or ""), 16, Palette.Gold)
+		local Body = MakeLabel(Inner, UDim2.fromOffset(60, 36), UDim2.fromOffset(222, 30), tostring(Settings.Body or ""), 14, Palette.White)
+		Body.TextWrapped = true
+		local Bar = Instance.new("Frame")
+		Bar.BorderSizePixel = 0
+		Bar.BackgroundColor3 = Palette.Gold
+		Bar.Position = UDim2.new(0, 4, 1, -8)
+		Bar.Size = UDim2.new(1, -8, 0, 4)
+		Bar.Parent = Inner
+		Item.Wrap, Item.Inner = Wrap, Inner
+		NotifyList[#NotifyList + 1] = Item
+		Services.TweenService:Create(Inner, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+		local Duration = Settings.Time
+		if typeof(Duration) == "Instance" then
+			Bar.Visible = false
+			Item.DurationConn = Duration.Destroying:Once(function()
+				Item.DurationConn = nil
+				Dismiss(Item)
+			end)
+		else
+			local Seconds = tonumber(Duration) or 5
+			Services.TweenService:Create(Bar, TweenInfo.new(Seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 4) }):Play()
+			RuntimeDelay(Seconds, function()
+				Dismiss(Item)
+			end)
+		end
+	end
+
+	NotifyWrapper = function(Settings)
+		if type(Settings) == "table" and Feature("XmasRetroNotify") then
+			if pcall(ShowNotification, Settings) then
+				PlaySound("Notify")
+				return
+			end
+		end
+		return OriginalNotify(Settings)
+	end
+	Functions.Notify = NotifyWrapper
+
+	local World = {
+		Folder = nil,
+		Rooms = {},
+		Queue = {},
+		Pumping = false,
+		Active = false,
+		Token = 0,
+		RebuildToken = 0,
+		RoomConn = nil,
+		Originals = setmetatable({}, { __mode = "k" }),
+		Bulbs = {},
+		BlinkRunning = false,
+		Total = 0,
+	}
+
+	local CriticalWords = {
+		"door", "lock", "elevator", "trigger", "collision", "barrier", "hid", "lever", "button", "gate", "pump",
+		"generator", "ladder", "entity", "seek", "figure", "node", "path", "prompt", "key", "fuse", "breaker",
+		"vent", "chest", "toolbox", "locker", "drawer", "hole", "anchor", "cart", "scrapper", "alarm", "mirror",
+		"deposit", "tank", "cellar", "vine", "guillotine", "bridge", "kill", "lava", "scarywall", "obstruct",
+		"padlock", "terminal", "switch", "portal", "teleport", "spawn", "camera", "rush", "ambush", "screech",
+	}
+
+	local function IsCritical(Inst)
+		local Lower = Inst.Name:lower()
+		for _, Word in ipairs(CriticalWords) do
+			if Lower:find(Word, 1, true) then
+				return true
+			end
+		end
+		if Inst:FindFirstChildWhichIsA("ProximityPrompt") or Inst:FindFirstChildWhichIsA("ClickDetector")
+			or Inst:FindFirstChildWhichIsA("Humanoid") or Inst:FindFirstChildWhichIsA("TouchTransmitter") then
+			return true
+		end
+		return false
+	end
+
+	local function Blocked(Inst, Room, Cache)
+		local Chain = {}
+		local Current = Inst
+		local Result = false
+		while Current and Current ~= Room do
+			local Known = Cache[Current]
+			if Known ~= nil then
+				Result = Known
+				break
+			end
+			Chain[#Chain + 1] = Current
+			if IsCritical(Current) then
+				Result = true
+				break
+			end
+			Current = Current.Parent
+		end
+		for _, Link in ipairs(Chain) do
+			Cache[Link] = Result
+		end
+		return Result
+	end
+
+	local function IsTreeName(Name)
+		local Lower = Name:lower()
+		return Lower:match("^tree") ~= nil or Lower:match("[^s]tree") ~= nil or Lower:find("spruce", 1, true) ~= nil or Lower:find("pinetree", 1, true) ~= nil
+	end
+
+	local function Alive(Token)
+		return World.Active and World.Token == Token and not XmasUnloaded
+	end
+
+	local function NewPart(RS, Props)
+		if World.Total >= 2500 or RS.Count >= RS.Limit then
+			return nil
+		end
+		local Part = Instance.new("Part")
+		Part.Anchored = true
+		Part.CanCollide = false
+		Part.CanQuery = false
+		Part.CanTouch = false
+		Part.CastShadow = false
+		Part.TopSurface = Enum.SurfaceType.Smooth
+		Part.BottomSurface = Enum.SurfaceType.Smooth
+		if Props.Shape then
+			Part.Shape = Props.Shape
+		end
+		Part.Material = Props.Material or Enum.Material.SmoothPlastic
+		Part.Color = Props.Color
+		Part.Size = Props.Size
+		Part.CFrame = Props.CFrame
+		Part.Name = Props.Name or "Part"
+		Part.Parent = RS.Current or RS.Folder
+		World.Total += 1
+		RS.Count += 1
+		if RS.Counting == "Snow" then
+			RS.CountSnow += 1
+		end
+		return Part
+	end
+
+	local function Make(RS, Category, Name, Builder, ...)
+		local Group = RS.Groups[Category]
+		if not Group or not Group.Parent then
+			Group = Instance.new("Folder")
+			Group.Name = Category
+			Group.Parent = RS.Folder
+			RS.Groups[Category] = Group
+		end
+		local Item = Instance.new("Folder")
+		Item.Name = Name
+		Item.Parent = Group
+		RS.Current = Item
+		local Success, Failure = pcall(Builder, RS, ...)
+		RS.Current = nil
+		if #Item:GetChildren() == 0 then
+			Item:Destroy()
+		end
+		if not Success then
+			warn("[Abysall] Christmas decoration failed: " .. tostring(Failure))
+		end
+	end
+
+	local function StartBlink()
+		if World.BlinkRunning then
+			return
+		end
+		World.BlinkRunning = true
+		RuntimeSpawn(function()
+			local Phase = 0
+			while not XmasUnloaded and World.Active and #World.Bulbs > 0 do
+				Phase += 1
+				for Index = #World.Bulbs, 1, -1 do
+					local Bulb = World.Bulbs[Index]
+					if Bulb.Part.Parent then
+						Bulb.Part.Color = BulbColors[((Bulb.Index + Phase) % #BulbColors) + 1]
+					else
+						table.remove(World.Bulbs, Index)
+					end
+				end
+				task.wait(0.8)
+			end
+			World.BlinkRunning = false
+		end)
+	end
+
+	local function AddBulb(RS, Position, Index, Size)
+		local Part = NewPart(RS, {
+			Size = Vector3.new(Size, Size, Size),
+			CFrame = CFrame.new(Position),
+			Color = BulbColors[(Index % #BulbColors) + 1],
+			Material = Enum.Material.Neon,
+			Shape = Enum.PartType.Ball,
+		})
+		if Part then
+			World.Bulbs[#World.Bulbs + 1] = { Part = Part, Index = Index }
+		end
+	end
+
+	local function Free(RS, Point, Distance)
+		for _, Spot in ipairs(RS.Spots) do
+			if (Spot - Point).Magnitude < Distance then
+				return false
+			end
+		end
+		RS.Spots[#RS.Spots + 1] = Point
+		return true
+	end
+
+	local function Open(RS, Frame, Size)
+		return #workspace:GetPartBoundsInBox(Frame, Size, RS.Params) == 0
+	end
+
+	local function FlatGround(RS, Point, Radius)
+		for _, Offset in ipairs({ Vector3.new(Radius, 0, 0), Vector3.new(-Radius, 0, 0), Vector3.new(0, 0, Radius), Vector3.new(0, 0, -Radius) }) do
+			local Hit = workspace:Raycast(Point + Offset + Vector3.new(0, 1, 0), Vector3.new(0, -2, 0), RS.RayParams)
+			if not Hit or math.abs(Hit.Position.Y - Point.Y) > 0.25 then
+				return false
+			end
+		end
+		return true
+	end
+
+	local function FloorPoint(RS, Radius, Height)
+		local Size, Frame = RS.BoxSize, RS.BoxCF
+		if not Frame then
+			return nil
+		end
+		for _ = 1, 14 do
+			local Spot = Frame:PointToWorldSpace(Vector3.new((math.random() - 0.5) * Size.X * 0.8, 0, (math.random() - 0.5) * Size.Z * 0.8))
+			local Hit = workspace:Raycast(Vector3.new(Spot.X, RS.LowY + 9, Spot.Z), Vector3.new(0, -14, 0), RS.RayParams)
+			if Hit and Hit.Normal.Y > 0.95 and Hit.Position.Y < RS.LowY + 4 and not Blocked(Hit.Instance, RS.Room, RS.Cache) then
+				local Box = Vector3.new(Radius * 2 + 0.4, Height, Radius * 2 + 0.4)
+				if Open(RS, CFrame.new(Hit.Position + Vector3.new(0, 0.25 + Height / 2, 0)), Box) and FlatGround(RS, Hit.Position, Radius) and Free(RS, Hit.Position, Radius * 2 + 1.5) then
+					return Hit.Position
+				end
+			end
+		end
+		return nil
+	end
+
+	local function CeilingPoint(RS, Point, MinGap)
+		local Hit = workspace:Raycast(Point + Vector3.new(0, 1, 0), Vector3.new(0, 16, 0), RS.RayParams)
+		if Hit and Hit.Normal.Y < -0.9 and Hit.Position.Y - Point.Y > MinGap then
+			return Hit.Position
+		end
+		return nil
+	end
+
+	local function WallSpot(RS, HalfW, HalfH, Depth)
+		local Size, Frame = RS.BoxSize, RS.BoxCF
+		if not Frame then
+			return nil
+		end
+		local Reach = math.max(Size.X, Size.Z)
+		for _ = 1, 16 do
+			local Angle = math.random() * math.pi * 2
+			local Spot = Frame:PointToWorldSpace(Vector3.new((math.random() - 0.5) * Size.X * 0.5, 0, (math.random() - 0.5) * Size.Z * 0.5))
+			local Origin = Vector3.new(Spot.X, RS.LowY + 4.5 + math.random() * 2.5, Spot.Z)
+			local Hit = workspace:Raycast(Origin, Vector3.new(math.cos(Angle), 0, math.sin(Angle)) * Reach, RS.RayParams)
+			if Hit and math.abs(Hit.Normal.Y) < 0.2 and Hit.Instance.Size.Y >= 5 and Hit.Instance.Transparency < 0.9 and not Blocked(Hit.Instance, RS.Room, RS.Cache) then
+				local Normal = Vector3.new(Hit.Normal.X, 0, Hit.Normal.Z).Unit
+				local Right = Normal:Cross(Vector3.yAxis).Unit
+				local Flat = true
+				for _, Corner in ipairs({ Vector2.new(-1, -1), Vector2.new(1, -1), Vector2.new(-1, 1), Vector2.new(1, 1), Vector2.new(0, 0) }) do
+					local From = Hit.Position + Normal * 0.4 + Right * (Corner.X * HalfW) + Vector3.yAxis * (Corner.Y * HalfH)
+					local Probe = workspace:Raycast(From, -Normal * 0.8, RS.RayParams)
+					if not Probe or Probe.Normal:Dot(Normal) < 0.95 or math.abs((Probe.Position - Hit.Position):Dot(Normal)) > 0.2 then
+						Flat = false
+						break
+					end
+				end
+				if Flat then
+					local Center = Hit.Position + Normal * (0.35 + Depth / 2)
+					if Open(RS, CFrame.lookAt(Center, Center + Normal), Vector3.new(HalfW * 2, HalfH * 2, Depth)) then
+						local Point = Hit.Position + Normal * 0.35
+						if Free(RS, Point, math.max(4, HalfW * 1.6)) then
+							return Point, Normal
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function BuildCane(RS, Point, S)
+		local Base = CFrame.new(Point) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+		for Index = 1, 6 do
+			NewPart(RS, {
+				Name = "Stripe",
+				Size = Vector3.new(0.7 * S, 0.42 * S, 0.42 * S),
+				CFrame = Base * CFrame.new(0, (0.35 + (Index - 1) * 0.7) * S, 0) * CFrame.Angles(0, 0, math.pi / 2),
+				Color = Index % 2 == 1 and Palette.Red or Palette.White,
+				Shape = Enum.PartType.Cylinder,
+			})
+		end
+		local X, Y = 0, 4.2
+		for Index, Theta in ipairs({ math.rad(25), math.rad(60), math.rad(95) }) do
+			local DirX, DirY = math.sin(Theta), math.cos(Theta)
+			NewPart(RS, {
+				Name = "Hook",
+				Size = Vector3.new(0.7 * S, 0.42 * S, 0.42 * S),
+				CFrame = Base * CFrame.new((X + DirX * 0.35) * S, (Y + DirY * 0.35) * S, 0) * CFrame.Angles(0, 0, math.pi / 2 - Theta),
+				Color = Index % 2 == 1 and Palette.White or Palette.Red,
+				Shape = Enum.PartType.Cylinder,
+			})
+			X += DirX * 0.7
+			Y += DirY * 0.7
+		end
+	end
+
+	local function Gift(RS, Base, Lift, S, Color)
+		local Center = Base * CFrame.new(0, Lift + 0.6 * S, 0)
+		NewPart(RS, { Name = "Box", Size = Vector3.new(1.6 * S, 1.2 * S, 1.6 * S), CFrame = Center, Color = Color })
+		NewPart(RS, { Name = "RibbonA", Size = Vector3.new(0.36 * S, 1.24 * S, 1.64 * S), CFrame = Center, Color = Palette.Gold })
+		NewPart(RS, { Name = "RibbonB", Size = Vector3.new(1.64 * S, 1.24 * S, 0.36 * S), CFrame = Center, Color = Palette.Gold })
+		NewPart(RS, { Name = "BowLeft", Size = Vector3.new(0.7 * S, 0.35 * S, 0.3 * S), CFrame = Center * CFrame.new(0.3 * S, 0.75 * S, 0) * CFrame.Angles(0, 0, 0.6), Color = Palette.Gold })
+		NewPart(RS, { Name = "BowRight", Size = Vector3.new(0.7 * S, 0.35 * S, 0.3 * S), CFrame = Center * CFrame.new(-0.3 * S, 0.75 * S, 0) * CFrame.Angles(0, 0, -0.6), Color = Palette.Gold })
+	end
+
+	local function BuildPresent(RS, Point, S, Stack)
+		local Base = CFrame.new(Point) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+		Gift(RS, Base, 0, S, PresentColors[math.random(#PresentColors)])
+		if Stack then
+			Gift(RS, Base * CFrame.Angles(0, 0.5, 0), 1.2 * S, S * 0.55, PresentColors[math.random(#PresentColors)])
+		end
+	end
+
+	local function BuildSnowman(RS, Point, S)
+		local Base = CFrame.new(Point) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+		local function Ball(Name, Diameter, Height, Color, X, Z)
+			NewPart(RS, { Name = Name, Size = Vector3.one * Diameter * S, CFrame = Base * CFrame.new((X or 0) * S, Height * S, (Z or 0) * S), Color = Color, Shape = Enum.PartType.Ball })
+		end
+		Ball("Base", 1.6, 0.8, Palette.White)
+		Ball("Middle", 1.2, 2.1, Palette.White)
+		Ball("Head", 0.9, 3.05, Palette.White)
+		Ball("EyeLeft", 0.14, 3.2, Color3.new(0, 0, 0), -0.17, -0.4)
+		Ball("EyeRight", 0.14, 3.2, Color3.new(0, 0, 0), 0.17, -0.4)
+		Ball("ButtonTop", 0.14, 2.4, Color3.new(0, 0, 0), 0, -0.58)
+		Ball("ButtonMiddle", 0.14, 2.1, Color3.new(0, 0, 0), 0, -0.6)
+		Ball("ButtonBottom", 0.14, 1.8, Color3.new(0, 0, 0), 0, -0.58)
+		NewPart(RS, { Name = "Nose", Size = Vector3.new(0.14, 0.14, 0.5) * S, CFrame = Base * CFrame.new(0, 3.05 * S, -0.6 * S), Color = Color3.fromRGB(255, 130, 30) })
+		NewPart(RS, { Name = "Scarf", Size = Vector3.new(0.25, 1, 1) * S, CFrame = Base * CFrame.new(0, 2.62 * S, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Palette.Red, Shape = Enum.PartType.Cylinder })
+		NewPart(RS, { Name = "HatBrim", Size = Vector3.new(0.1, 1.1, 1.1) * S, CFrame = Base * CFrame.new(0, 3.5 * S, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(25, 25, 25), Shape = Enum.PartType.Cylinder })
+		NewPart(RS, { Name = "HatTop", Size = Vector3.new(0.6, 0.65, 0.65) * S, CFrame = Base * CFrame.new(0, 3.85 * S, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(25, 25, 25), Shape = Enum.PartType.Cylinder })
+	end
+
+	local function BuildLollipop(RS, Point, S)
+		local Base = CFrame.new(Point) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+		NewPart(RS, { Name = "Stick", Size = Vector3.new(2.2, 0.15, 0.15) * S, CFrame = Base * CFrame.new(0, 1.1 * S, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Palette.White, Shape = Enum.PartType.Cylinder })
+		local Candy = Palette.Red
+		NewPart(RS, { Name = "Candy", Size = Vector3.new(0.25, 1.3, 1.3) * S, CFrame = Base * CFrame.new(0, 2.5 * S, 0), Color = Candy, Shape = Enum.PartType.Cylinder })
+		NewPart(RS, { Name = "SwirlOuter", Size = Vector3.new(0.12, 0.9, 0.9) * S, CFrame = Base * CFrame.new(0.15 * S, 2.5 * S, 0), Color = Palette.White, Shape = Enum.PartType.Cylinder })
+		NewPart(RS, { Name = "SwirlInner", Size = Vector3.new(0.14, 0.45, 0.45) * S, CFrame = Base * CFrame.new(0.17 * S, 2.5 * S, 0), Color = Candy, Shape = Enum.PartType.Cylinder })
+		NewPart(RS, { Name = "SwirlBack", Size = Vector3.new(0.12, 0.9, 0.9) * S, CFrame = Base * CFrame.new(-0.15 * S, 2.5 * S, 0), Color = Palette.White, Shape = Enum.PartType.Cylinder })
+	end
+
+	local function BuildBaubles(RS, Ceiling)
+		local Colors = Shuffle({ table.unpack(OrnamentColors) })
+		local Count = math.random(2, 3)
+		for Index = 1, Count do
+			local Offset = Vector3.new((Index - (Count + 1) / 2) * 0.9, 0, (math.random() - 0.5) * 0.6)
+			local Length = 1 + math.random() * 1.6
+			local Top = Ceiling + Offset
+			local Center = Top - Vector3.new(0, Length + 0.45, 0)
+			if Open(RS, CFrame.new(Center), Vector3.new(1, 1, 1)) then
+				NewPart(RS, { Name = "String", Size = Vector3.new(0.06, Length, 0.06), CFrame = CFrame.new(Top - Vector3.new(0, Length / 2, 0)), Color = Palette.Gold })
+				NewPart(RS, { Name = "Cap", Size = Vector3.new(0.3, 0.2, 0.3), CFrame = CFrame.new(Top - Vector3.new(0, Length + 0.05, 0)), Color = Palette.Gold })
+				NewPart(RS, { Name = "Bauble", Size = Vector3.new(0.9, 0.9, 0.9), CFrame = CFrame.new(Center), Color = Colors[(Index - 1) % #Colors + 1], Material = Enum.Material.Glass, Shape = Enum.PartType.Ball })
+			end
+		end
+	end
+
+	local function BuildStocking(RS, Point, Normal)
+		local Base = CFrame.lookAt(Point, Point + Normal)
+		NewPart(RS, { Name = "Cuff", Size = Vector3.new(0.95, 0.35, 0.3), CFrame = Base * CFrame.new(0, 0, 0.1), Color = Palette.White })
+		NewPart(RS, { Name = "Leg", Size = Vector3.new(0.7, 1.1, 0.25), CFrame = Base * CFrame.new(0, -0.7, 0.1), Color = Palette.Red })
+		NewPart(RS, { Name = "Foot", Size = Vector3.new(1.1, 0.5, 0.25), CFrame = Base * CFrame.new(-0.2, -1.4, 0.1), Color = Palette.Red })
+		NewPart(RS, { Name = "Toe", Size = Vector3.new(0.4, 0.5, 0.27), CFrame = Base * CFrame.new(-0.6, -1.4, 0.1), Color = Palette.White })
+		NewPart(RS, { Name = "Heel", Size = Vector3.new(0.35, 0.5, 0.27), CFrame = Base * CFrame.new(0.3, -1.4, 0.1), Color = Palette.White })
+		NewPart(RS, { Name = "Hook", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = Base * CFrame.new(0.2, 0.25, 0.05), Color = Palette.Gold })
+	end
+
+	local function BuildWreath(RS, Point, Normal)
+		local Base = CFrame.lookAt(Point, Point + Normal)
+		for Index = 1, 12 do
+			local Angle = (Index / 12) * math.pi * 2
+			NewPart(RS, {
+				Name = "Leaf",
+				Size = Vector3.new(0.95, 0.95, 0.7),
+				CFrame = Base * CFrame.new(math.cos(Angle) * 1.5, math.sin(Angle) * 1.5, 0.1),
+				Color = Index % 2 == 0 and Palette.Pine or Palette.Leaf,
+				Shape = Enum.PartType.Ball,
+			})
+		end
+		for Index = 1, 4 do
+			local Angle = (Index / 4) * math.pi * 2 + 0.4
+			NewPart(RS, {
+				Name = "Berry",
+				Size = Vector3.new(0.35, 0.35, 0.35),
+				CFrame = Base * CFrame.new(math.cos(Angle) * 1.5, math.sin(Angle) * 1.5, 0.5),
+				Color = Palette.Red,
+				Shape = Enum.PartType.Ball,
+			})
+		end
+		NewPart(RS, { Name = "BowLeft", Size = Vector3.new(0.9, 0.45, 0.3), CFrame = Base * CFrame.new(0.4, -1.6, 0.5) * CFrame.Angles(0, 0, 0.5), Color = Palette.Red })
+		NewPart(RS, { Name = "BowRight", Size = Vector3.new(0.9, 0.45, 0.3), CFrame = Base * CFrame.new(-0.4, -1.6, 0.5) * CFrame.Angles(0, 0, -0.5), Color = Palette.Red })
+	end
+
+	local function BuildLights(RS, Point, Normal)
+		local Tangent = Normal:Cross(Vector3.yAxis).Unit
+		local Plane = Point - Normal * 0.35
+		local Placed = 0
+		for Index = 1, 8 do
+			local T = (Index - 1) / 7
+			local Spot = Point + Tangent * ((T - 0.5) * 9) + Vector3.new(0, -math.sin(T * math.pi) * 0.9, 0)
+			local Hit = workspace:Raycast(Spot, -Normal * 1.2, RS.RayParams)
+			if Hit and Hit.Normal:Dot(Normal) > 0.95 and math.abs((Hit.Position - Plane):Dot(Normal)) < 0.25 then
+				AddBulb(RS, Hit.Position + Hit.Normal * 0.3, Index, 0.55)
+				Placed += 1
+			end
+		end
+		if Placed > 0 then
+			StartBlink()
+		end
+	end
+
+	local function BuildWorldSprite(RS, Point)
+		if World.Total >= 2500 or RS.Count >= RS.Limit then
+			return
+		end
+		local Rows = SpriteMaps[SpriteKeys[math.random(#SpriteKeys)]]
+		local Anchor = Instance.new("Part")
+		Anchor.Name = "Anchor"
+		Anchor.Anchored = true
+		Anchor.CanCollide = false
+		Anchor.CanQuery = false
+		Anchor.CanTouch = false
+		Anchor.CastShadow = false
+		Anchor.Transparency = 1
+		Anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		Anchor.CFrame = CFrame.new(Point)
+		local Board = Instance.new("BillboardGui")
+		Board.Size = UDim2.fromOffset(#Rows[1] * 3, #Rows * 3)
+		Board.AlwaysOnTop = false
+		Board.LightInfluence = 0
+		Board.MaxDistance = 80
+		Board.Active = false
+		Board.Adornee = Anchor
+		BuildSprite(Board, Rows, 3, UDim2.fromOffset(0, 0))
+		Board.Parent = Anchor
+		Anchor.Parent = RS.Current or RS.Folder
+		World.Total += 14
+		RS.Count += 14
+	end
+
+	local function DecorateTree(RS, Tree)
+		local Frame, Size
+		if Tree:IsA("Model") then
+			Frame, Size = Tree:GetBoundingBox()
+		else
+			Frame, Size = Tree.CFrame, Tree.Size
+		end
+		if Size.Y < 4 then
+			return
+		end
+		local Params = OverlapParams.new()
+		Params.FilterType = Enum.RaycastFilterType.Exclude
+		Params.FilterDescendantsInstances = { World.Folder, Tree }
+		Params.RespectCanCollide = true
+		Params.MaxParts = 2
+		local function Clear(Position, Extent)
+			return #workspace:GetPartBoundsInBox(CFrame.new(Position), Vector3.one * Extent, Params) == 0
+		end
+		local Center = Frame.Position
+		local Bottom = Center.Y - Size.Y / 2
+		local Spread = (Size.X + Size.Z) / 4
+		local Top = Vector3.new(Center.X, Bottom + Size.Y + 0.6, Center.Z)
+		if Clear(Top, 1.4) then
+			local StarFrame = CFrame.new(Top) * CFrame.Angles(0, math.random() * math.pi, 0)
+			NewPart(RS, { Name = "StarA", Size = Vector3.new(1.1, 1.1, 0.25), CFrame = StarFrame, Color = Palette.Gold, Material = Enum.Material.Neon })
+			NewPart(RS, { Name = "StarB", Size = Vector3.new(1.1, 1.1, 0.25), CFrame = StarFrame * CFrame.Angles(0, 0, math.pi / 4), Color = Palette.Gold, Material = Enum.Material.Neon })
+		end
+		for _ = 1, 12 do
+			local Height = 0.1 + math.random() * 0.75
+			local Radius = Spread * (1 - Height) * 0.85 + 0.2
+			local Angle = math.random() * math.pi * 2
+			local Position = Vector3.new(Center.X + math.cos(Angle) * Radius, Bottom + Height * Size.Y, Center.Z + math.sin(Angle) * Radius)
+			if Clear(Position, 0.8) then
+				NewPart(RS, { Name = "Ornament", Size = Vector3.new(0.7, 0.7, 0.7), CFrame = CFrame.new(Position), Color = OrnamentColors[math.random(#OrnamentColors)], Material = Enum.Material.Glass, Shape = Enum.PartType.Ball })
+			end
+		end
+		for Index = 1, 14 do
+			local Height = 0.1 + (Index / 14) * 0.8
+			local Radius = Spread * (1 - Height) * 0.9 + 0.25
+			local Angle = Index * 0.9
+			local Position = Vector3.new(Center.X + math.cos(Angle) * Radius, Bottom + Height * Size.Y, Center.Z + math.sin(Angle) * Radius)
+			if Clear(Position, 0.5) then
+				AddBulb(RS, Position, Index, 0.35)
+			end
+		end
+		StartBlink()
+	end
+
+	local function BuildSnowCap(RS, Part)
+		if not Part.Parent then
+			return
+		end
+		local Size = Part.Size
+		if not Open(RS, Part.CFrame * CFrame.new(0, Size.Y / 2 + 0.3, 0), Vector3.new(Size.X * 0.92, 0.2, Size.Z * 0.92)) then
+			return
+		end
+		NewPart(RS, {
+			Name = "Snow",
+			Size = Vector3.new(Size.X * 0.92, 0.18, Size.Z * 0.92),
+			CFrame = Part.CFrame * CFrame.new(0, Size.Y / 2 + 0.09, 0),
+			Color = Palette.White,
+			Material = Enum.Material.Snow,
+		})
+	end
+
+	local function RestoreRoomColors(RS)
+		for _, Part in ipairs(RS.Recolored) do
+			local Original = World.Originals[Part]
+			if Original and Part.Parent then
+				Part.Color = Original.Color
+			end
+			World.Originals[Part] = nil
+		end
+		table.clear(RS.Recolored)
+	end
+
+	local function ClearDecor(RS)
+		local Keep = RS.Groups.SnowCaps
+		for _, Child in ipairs(RS.Folder:GetChildren()) do
+			if Child ~= Keep then
+				Child:Destroy()
+			end
+		end
+		table.clear(RS.Groups)
+		RS.Groups.SnowCaps = Keep
+		World.Total = math.max(0, World.Total - (RS.Count - RS.CountSnow))
+		RS.Count = RS.CountSnow
+		table.clear(RS.Spots)
+	end
+
+	local function ClearSnow(RS)
+		local Group = RS.Groups.SnowCaps
+		if Group then
+			Group:Destroy()
+			RS.Groups.SnowCaps = nil
+		end
+		World.Total = math.max(0, World.Total - RS.CountSnow)
+		RS.Count = math.max(0, RS.Count - RS.CountSnow)
+		RS.CountSnow = 0
+	end
+
+	local function Pause(RS, Version, Counter)
+		if os.clock() - Counter.T > 0.004 then
+			task.wait()
+			Counter.T = os.clock()
+		end
+		return World.Active and RS.Version == Version and RS.Room.Parent ~= nil
+	end
+
+	local function DoRecolor(RS, Density)
+		local Candidates = {}
+		for _, Part in ipairs(RS.Recolor) do
+			if Part.Parent then
+				Candidates[#Candidates + 1] = Part
+			end
+		end
+		Shuffle(Candidates)
+		local Amount = math.floor(#Candidates * Density * 0.05)
+		for Index = 1, Amount do
+			local Part = Candidates[Index]
+			if not World.Originals[Part] then
+				World.Originals[Part] = { Color = Part.Color }
+			end
+			RS.Recolored[#RS.Recolored + 1] = Part
+			Part.Color = RecolorColors[math.random(#RecolorColors)]
+		end
+	end
+
+	local function BuildDecor(RS, Version, Density)
+		local Counter = { T = os.clock() }
+		local Trees = Shuffle({ table.unpack(RS.Trees) })
+		for Index = 1, math.min(#Trees, 6) do
+			if Trees[Index].Parent then
+				Make(RS, "Trees", "Tree", DecorateTree, Trees[Index])
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.max(2, math.ceil(Density * 0.6)) do
+			local Point, Normal = WallSpot(RS, 4.6, 1.3, 0.8)
+			if Point then
+				Make(RS, "Lights", "LightString", BuildLights, Point, Normal)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.max(2, math.ceil(Density * 0.5)) do
+			local Point, Normal = WallSpot(RS, 1.9, 2.3, 0.9)
+			if Point then
+				Make(RS, "Wreaths", "Wreath", BuildWreath, Point, Normal)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.ceil(Density * 0.4) do
+			local Point, Normal = WallSpot(RS, 0.8, 1.6, 0.7)
+			if Point then
+				Make(RS, "Stockings", "Stocking", BuildStocking, Point, Normal)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.ceil(Density * 0.7) do
+			local Point = WallSpot(RS, 0.9, 0.9, 0.4)
+			if Point then
+				Make(RS, "Sprites", "Sprite", BuildWorldSprite, Point)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, Density do
+			local Scale = 0.7 + math.random() * 0.5
+			local Point = FloorPoint(RS, 0.9 * Scale + 0.1, 5 * Scale)
+			if Point then
+				Make(RS, "CandyCanes", "CandyCane", BuildCane, Point, Scale)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, Density + 1 do
+			local Scale = 0.8 + math.random() * 0.6
+			local Stack = math.random() < 0.4
+			local Point = FloorPoint(RS, 1.1 * Scale, (Stack and 2.5 or 1.6) * Scale)
+			if Point then
+				Make(RS, "Presents", Stack and "PresentStack" or "Present", BuildPresent, Point, Scale, Stack)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.ceil(Density * 0.3) do
+			local Scale = 0.85 + math.random() * 0.4
+			local Point = FloorPoint(RS, 1 * Scale, 4.4 * Scale)
+			if Point then
+				Make(RS, "Snowmen", "Snowman", BuildSnowman, Point, Scale)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.ceil(Density * 0.5) do
+			local Scale = 0.8 + math.random() * 0.5
+			local Point = FloorPoint(RS, 0.8 * Scale, 3.3 * Scale)
+			if Point then
+				Make(RS, "Lollipops", "Lollipop", BuildLollipop, Point, Scale)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		for _ = 1, math.ceil(Density * 0.5) do
+			local Point = FloorPoint(RS, 0.6, 0.3)
+			local Ceiling = Point and CeilingPoint(RS, Point, 4)
+			if Ceiling then
+				Make(RS, "Baubles", "BaubleCluster", BuildBaubles, Ceiling)
+			end
+			if not Pause(RS, Version, Counter) then
+				return false
+			end
+		end
+		return true
+	end
+
+	local function BuildSnow(RS, Version, Density)
+		local Counter = { T = os.clock() }
+		RS.Counting = "Snow"
+		local Candidates = Shuffle({ table.unpack(RS.Snow) })
+		local Finished = true
+		for Index = 1, math.min(#Candidates, Density * 4) do
+			Make(RS, "SnowCaps", "SnowCap", BuildSnowCap, Candidates[Index])
+			if not Pause(RS, Version, Counter) then
+				Finished = false
+				break
+			end
+		end
+		RS.Counting = nil
+		return Finished
+	end
+
+	local function Sync(RS, Force)
+		if not World.Active or not RS.Scanned or not RS.Room.Parent then
+			return
+		end
+		RS.Version += 1
+		local Version = RS.Version
+		local Density = Options.XmasWorldDensity and math.floor(Options.XmasWorldDensity.Value) or 4
+		RS.Limit = 260 + Density * 60
+		local WantRecolor = Feature("XmasWorldRecolor")
+		local WantDecor = Feature("XmasDecorations")
+		local WantSnow = Feature("XmasSnowAccum")
+		if RS.Built.Recolor and (not WantRecolor or Force) then
+			RestoreRoomColors(RS)
+			RS.Built.Recolor = false
+		end
+		if WantRecolor and not RS.Built.Recolor then
+			DoRecolor(RS, Density)
+			RS.Built.Recolor = true
+		end
+		if RS.Built.Decor and (not WantDecor or Force) then
+			ClearDecor(RS)
+			RS.Built.Decor = false
+		end
+		if WantDecor and not RS.Built.Decor then
+			ClearDecor(RS)
+			RS.Built.Decor = BuildDecor(RS, Version, Density)
+			if not RS.Built.Decor then
+				return
+			end
+		end
+		if RS.Built.Snow and not WantSnow then
+			ClearSnow(RS)
+			RS.Built.Snow = false
+		end
+		if WantSnow and not RS.Built.Snow then
+			ClearSnow(RS)
+			RS.Built.Snow = BuildSnow(RS, Version, Density)
+		end
+	end
+
+	local function ScanRoom(RS, Token)
+		local Room = RS.Room
+		local Cache = {}
+		local InTree = {}
+		local TreeModels = {}
+		local Floors, Trees, Recolor, Snow = {}, {}, {}, {}
+		local Last = os.clock()
+		for _, Inst in ipairs(Room:GetDescendants()) do
+			if os.clock() - Last > 0.005 then
+				task.wait()
+				Last = os.clock()
+				if not Alive(Token) or not Room.Parent then
+					return false
+				end
+			end
+			local ParentInTree = InTree[Inst.Parent]
+			if not ParentInTree then
+				if Inst:IsA("Model") and IsTreeName(Inst.Name) and not Blocked(Inst, Room, Cache) then
+					TreeModels[Inst] = true
+					Trees[#Trees + 1] = Inst
+				elseif Inst:IsA("BasePart") and IsTreeName(Inst.Name) and Inst.Size.Y >= 6 and not Blocked(Inst, Room, Cache) then
+					TreeModels[Inst] = true
+					Trees[#Trees + 1] = Inst
+				end
+			end
+			InTree[Inst] = TreeModels[Inst] or ParentInTree or false
+			if Inst:IsA("BasePart") and not InTree[Inst] and Inst.Transparency <= 0.9 and not Blocked(Inst, Room, Cache) then
+				local Size = Inst.Size
+				local Up = Inst.CFrame.UpVector.Y
+				local Largest = math.max(Size.X, Size.Y, Size.Z)
+				if Inst.CanCollide and Up > 0.95 and Size.X >= 6 and Size.Z >= 6 and Size.Y <= 3 then
+					Floors[#Floors + 1] = Inst
+				elseif Largest <= 14 and Inst.Transparency < 0.5 and Inst.Material ~= Enum.Material.Glass
+					and Inst.Material ~= Enum.Material.ForceField and Inst.Material ~= Enum.Material.Neon then
+					Recolor[#Recolor + 1] = Inst
+					if Inst.CanCollide and Up > 0.95 and Size.X >= 2 and Size.Z >= 2 and Size.Y <= 10 then
+						Snow[#Snow + 1] = Inst
+					end
+				end
+			end
+		end
+		if not Alive(Token) or not Room.Parent then
+			return false
+		end
+		if #Floors > 0 then
+			local LowY = math.huge
+			for _, Floor in ipairs(Floors) do
+				LowY = math.min(LowY, Floor.Position.Y)
+			end
+			local Kept, Sum = {}, Vector3.zero
+			for _, Floor in ipairs(Floors) do
+				if Floor.Position.Y < LowY + 3 then
+					Kept[#Kept + 1] = Floor
+					Sum += Floor.Position
+				end
+			end
+			Floors = Kept
+			RS.Center = Sum / #Kept
+			RS.LowY = LowY
+		else
+			RS.Center = Room:GetPivot().Position
+		end
+		local Boxed, BoxCF, BoxSize = pcall(function()
+			return Room:GetBoundingBox()
+		end)
+		if not Boxed then
+			BoxCF, BoxSize = CFrame.new(RS.Center), Vector3.new(40, 20, 40)
+		end
+		RS.BoxCF, RS.BoxSize = BoxCF, BoxSize
+		RS.LowY = RS.LowY or (BoxCF.Position.Y - BoxSize.Y / 2)
+		RS.Cache = Cache
+		Truncate(Shuffle(Floors), 80)
+		Truncate(Shuffle(Trees), 8)
+		Truncate(Shuffle(Recolor), 400)
+		Truncate(Shuffle(Snow), 200)
+		RS.Floors, RS.Trees, RS.Recolor, RS.Snow = Floors, Trees, Recolor, Snow
+		return true
+	end
+
+	local function CleanupRoom(Room, RS)
+		if RS.DestroyConn then
+			RS.DestroyConn:Disconnect()
+			RS.DestroyConn = nil
+		end
+		if World.Rooms[Room] == RS then
+			RS.Version += 1
+			RestoreRoomColors(RS)
+			World.Total = math.max(0, World.Total - RS.Count)
+			RS.Count, RS.CountSnow = 0, 0
+			World.Rooms[Room] = nil
+		end
+		if RS.Folder then
+			RS.Folder:Destroy()
+		end
+	end
+
+	local function ProcessRoom(Room, Token)
+		if World.Rooms[Room] or not Room.Parent then
+			return
+		end
+		local RS = {
+			Room = Room,
+			Folder = Instance.new("Folder"),
+			Floors = {}, Trees = {}, Recolor = {}, Snow = {}, Recolored = {}, Spots = {}, Groups = {},
+			Built = { Decor = false, Recolor = false, Snow = false },
+			Count = 0, CountSnow = 0, Limit = 400, Version = 0, Scanned = false, Center = Vector3.zero,
+		}
+		local Success, Completed = pcall(function()
+			RS.Folder.Name = RandomName()
+			RS.Folder.Parent = World.Folder
+			RS.Params = OverlapParams.new()
+			RS.Params.FilterType = Enum.RaycastFilterType.Exclude
+			RS.Params.FilterDescendantsInstances = { World.Folder }
+			RS.Params.RespectCanCollide = true
+			RS.Params.MaxParts = 4
+			RS.RayParams = RaycastParams.new()
+			RS.RayParams.FilterType = Enum.RaycastFilterType.Include
+			RS.RayParams.FilterDescendantsInstances = { Room }
+			RS.RayParams.RespectCanCollide = true
+			RS.RayParams.IgnoreWater = true
+			World.Rooms[Room] = RS
+			RS.DestroyConn = Room.Destroying:Once(function()
+				RS.DestroyConn = nil
+				CleanupRoom(Room, RS)
+			end)
+			if not ScanRoom(RS, Token) then
+				return false
+			end
+			RS.Scanned = true
+			Sync(RS)
+			return true
+		end)
+		if not Success then
+			CleanupRoom(Room, RS)
+			error(Completed, 0)
+		end
+		if not Completed then
+			CleanupRoom(Room, RS)
+		end
+	end
+
+	local function Pump(Token)
+		if World.Pumping then
+			return
+		end
+		World.Pumping = true
+		RuntimeSpawn(function()
+			while Alive(Token) and #World.Queue > 0 do
+				local Room = table.remove(World.Queue, 1)
+				local Success, Failure = pcall(ProcessRoom, Room, Token)
+				if not Success then
+					warn("[Abysall] Christmas world failed: " .. tostring(Failure))
+				end
+			end
+			World.Pumping = false
+			if World.Active and not XmasUnloaded and #World.Queue > 0 then
+				Pump(World.Token)
+			end
+		end)
+	end
+
+	local function Push(Room)
+		if not World.Active or World.Rooms[Room] or not Room.Parent or table.find(World.Queue, Room) then
+			return
+		end
+		World.Queue[#World.Queue + 1] = Room
+		Pump(World.Token)
+	end
+
+	local function Enqueue(Room, Delay)
+		if not tonumber(Room.Name) or World.Rooms[Room] then
+			return
+		end
+		if Delay > 0 then
+			local Token = World.Token
+			RuntimeDelay(Delay, function()
+				if Alive(Token) then
+					Push(Room)
+				end
+			end)
+		else
+			Push(Room)
+		end
+	end
+
+	local function WorldStart()
+		if World.Active then
+			return
+		end
+		local Rooms = workspace:FindFirstChild("CurrentRooms")
+		if not Rooms then
+			Functions.Notify({ Title = "Christmas-ify World unavailable.", Body = "No rooms were found in this place." })
+			return
+		end
+		World.Active = true
+		World.Token += 1
+		World.Folder = Instance.new("Folder")
+		World.Folder.Name = RandomName()
+		World.Folder.Parent = workspace
+		World.RoomConn = Rooms.ChildAdded:Connect(function(Room)
+			if XmasUnloaded then
+				return
+			end
+			Enqueue(Room, 0.8)
+		end)
+		local List = Rooms:GetChildren()
+		table.sort(List, function(A, B)
+			return (tonumber(A.Name) or 0) > (tonumber(B.Name) or 0)
+		end)
+		for _, Room in ipairs(List) do
+			Enqueue(Room, 0)
+		end
+	end
+
+	local function WorldStop()
+		World.Token += 1
+		World.RebuildToken += 1
+		World.Active = false
+		if World.RoomConn then
+			World.RoomConn:Disconnect()
+			World.RoomConn = nil
+		end
+		for _, RS in pairs(World.Rooms) do
+			RS.Version += 1
+			if RS.DestroyConn then
+				RS.DestroyConn:Disconnect()
+				RS.DestroyConn = nil
+			end
+			RestoreRoomColors(RS)
+		end
+		for Part, Original in pairs(World.Originals) do
+			if Part.Parent then
+				Part.Color = Original.Color
+			end
+		end
+		table.clear(World.Originals)
+		if World.Folder then
+			World.Folder:Destroy()
+			World.Folder = nil
+		end
+		table.clear(World.Rooms)
+		table.clear(World.Queue)
+		table.clear(World.Bulbs)
+		World.Total = 0
+	end
+
+	ScheduleRebuild = function(Latest)
+		if not World.Active then
+			return
+		end
+		World.RebuildToken += 1
+		local Token = World.RebuildToken
+		RuntimeDelay(0.4, function()
+			if Token ~= World.RebuildToken or not World.Active then
+				return
+			end
+			local Snapshot = {}
+			local Newest, NewestRS = -1, nil
+			for Room, RS in pairs(World.Rooms) do
+				if RS.Scanned and Room.Parent then
+					Snapshot[#Snapshot + 1] = RS
+					local Number = tonumber(Room.Name) or 0
+					if Number > Newest then
+						Newest, NewestRS = Number, RS
+					end
+				end
+			end
+			if Latest == true then
+				Snapshot = NewestRS and { NewestRS } or {}
+			end
+			for _, RS in ipairs(Snapshot) do
+				if Token ~= World.RebuildToken or not World.Active then
+					return
+				end
+				local Success, Failure = pcall(Sync, RS, Latest == true)
+				if not Success then
+					warn("[Abysall] Christmas world rebuild failed: " .. tostring(Failure))
+				end
+			end
+		end)
+	end
+
+	local Hat = { Active = false, Generation = 0, Folder = nil, Conns = {}, HeadConn = nil }
+	local Flurry = { Part = nil, Conn = nil }
+	local Tint = { Effect = nil }
+
+	local function HatClear()
+		if Hat.HeadConn then
+			Hat.HeadConn:Disconnect()
+			Hat.HeadConn = nil
+		end
+		if Hat.Folder then
+			Hat.Folder:Destroy()
+			Hat.Folder = nil
+		end
+	end
+
+	local function HatAttach(Character)
+		Hat.Generation += 1
+		local Generation = Hat.Generation
+		HatClear()
+		local Head = Character:WaitForChild("Head", 5)
+		if Generation ~= Hat.Generation or not Hat.Active or not Head or not Head:IsA("BasePart") or Character.Parent == nil then
+			return
+		end
+		local K = Head.Size.Z
+		local Top = Head.Size.Y / 2
+		local Folder = Instance.new("Folder")
+		Folder.Name = RandomName()
+		local Parts = {}
+		local function Piece(Size, Offset, Color, Shape)
+			local Part = Instance.new("Part")
+			Part.Name = "Hat"
+			Part.Massless = true
+			Part.CanCollide = false
+			Part.CanQuery = false
+			Part.CanTouch = false
+			Part.CastShadow = false
+			Part.Material = Enum.Material.SmoothPlastic
+			Part.Color = Color
+			Part.Size = Size * K
+			if Shape then
+				Part.Shape = Shape
+			end
+			Part.CFrame = Head.CFrame * CFrame.new(Offset.X * K, Top + Offset.Y * K, Offset.Z * K)
+			local Weld = Instance.new("WeldConstraint")
+			Weld.Part0 = Head
+			Weld.Part1 = Part
+			Weld.Parent = Part
+			Part.Parent = Folder
+			Parts[#Parts + 1] = Part
+		end
+		Piece(Vector3.new(1.3, 0.3, 1.3), Vector3.new(0, 0.1, 0), Palette.White)
+		Piece(Vector3.new(1.05, 0.4, 1.05), Vector3.new(0, 0.45, 0.02), Palette.Red)
+		Piece(Vector3.new(0.8, 0.4, 0.8), Vector3.new(0, 0.82, 0.12), Palette.Red)
+		Piece(Vector3.new(0.55, 0.4, 0.55), Vector3.new(0, 1.12, 0.3), Palette.Red)
+		Piece(Vector3.new(0.38, 0.38, 0.38), Vector3.new(0, 1.0, 0.55), Palette.Red)
+		Piece(Vector3.new(0.4, 0.4, 0.4), Vector3.new(0, 0.78, 0.75), Palette.White, Enum.PartType.Ball)
+		Folder.Parent = workspace
+		Hat.Folder = Folder
+		local function Mirror()
+			for _, Part in ipairs(Parts) do
+				Part.LocalTransparencyModifier = Head.LocalTransparencyModifier
+			end
+		end
+		Mirror()
+		Hat.HeadConn = Head:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(Mirror)
+	end
+
+	local function HatStart()
+		if Hat.Active then
+			return
+		end
+		Hat.Active = true
+		Hat.Conns[#Hat.Conns + 1] = LocalPlayer.CharacterAdded:Connect(function(Character)
+			RuntimeSpawn(HatAttach, Character)
+		end)
+		Hat.Conns[#Hat.Conns + 1] = LocalPlayer.CharacterRemoving:Connect(function()
+			Hat.Generation += 1
+			HatClear()
+		end)
+		if LocalPlayer.Character then
+			RuntimeSpawn(HatAttach, LocalPlayer.Character)
+		end
+	end
+
+	local function HatStop()
+		Hat.Generation += 1
+		Hat.Active = false
+		for _, Connection in ipairs(Hat.Conns) do
+			Connection:Disconnect()
+		end
+		table.clear(Hat.Conns)
+		HatClear()
+	end
+
+	local function FlurryStop()
+		if Flurry.Conn then
+			Flurry.Conn:Disconnect()
+			Flurry.Conn = nil
+		end
+		if Flurry.Part then
+			Flurry.Part:Destroy()
+			Flurry.Part = nil
+		end
+	end
+
+	local function FlurryStart()
+		if Flurry.Part then
+			return
+		end
+		local Part = Instance.new("Part")
+		Part.Name = RandomName()
+		Part.Anchored = true
+		Part.CanCollide = false
+		Part.CanQuery = false
+		Part.CanTouch = false
+		Part.CastShadow = false
+		Part.Transparency = 1
+		Part.Size = Vector3.new(60, 1, 60)
+		local Emitter = Instance.new("ParticleEmitter")
+		Emitter.Rate = 45
+		Emitter.Lifetime = NumberRange.new(4, 6)
+		Emitter.Speed = NumberRange.new(4, 7)
+		Emitter.EmissionDirection = Enum.NormalId.Bottom
+		Emitter.SpreadAngle = Vector2.new(25, 25)
+		Emitter.Size = NumberSequence.new(0.2)
+		Emitter.Color = ColorSequence.new(Palette.White)
+		Emitter.LightEmission = 0.4
+		Emitter.LightInfluence = 0
+		Emitter.Transparency = NumberSequence.new(0.1)
+		Emitter.Parent = Part
+		local Camera = workspace.CurrentCamera
+		if Camera then
+			Part.CFrame = CFrame.new(Camera.CFrame.Position + Vector3.new(0, 12, 0))
+		end
+		Part.Parent = workspace
+		Flurry.Part = Part
+		Flurry.Conn = RunService.Heartbeat:Connect(function()
+			local Current = workspace.CurrentCamera
+			if Current and Part.Parent then
+				Part.CFrame = CFrame.new(Current.CFrame.Position + Vector3.new(0, 12, 0))
+			end
+		end)
+	end
+
+	local function TintStop()
+		if Tint.Effect then
+			Tint.Effect:Destroy()
+			Tint.Effect = nil
+		end
+	end
+
+	local function TintStart()
+		if Tint.Effect then
+			return
+		end
+		local Effect = Instance.new("ColorCorrectionEffect")
+		Effect.Name = RandomName()
+		Effect.TintColor = Color3.fromRGB(255, 236, 226)
+		Effect.Saturation = 0.12
+		Effect.Contrast = 0.05
+		Effect.Parent = game:GetService("Lighting")
+		Tint.Effect = Effect
+	end
+
+	Refresh = function()
+		if XmasUnloaded then
+			return
+		end
+		ApplyTheme()
+		UpdateOverlay()
+		UpdateSounds()
+		if Feature("XmasWorld") then
+			WorldStart()
+		else
+			WorldStop()
+		end
+		if Feature("XmasHat") then
+			HatStart()
+		else
+			HatStop()
+		end
+		if Feature("XmasWorldSnow") then
+			FlurryStart()
+		else
+			FlurryStop()
+		end
+		if Feature("XmasWorldTint") then
+			TintStart()
+		else
+			TintStop()
+		end
+	end
+
+	Tabs.Christmas = Window:AddTab("Christmas", "snowflake")
+
+	Groupboxes.Xmas_Master = Tabs.Christmas:AddLeftGroupbox("Master")
+	Groupboxes.Xmas_Master:AddToggle("XmasMaster", { Text = "Christmas Mode", Default = false, Tooltip = "Master switch for every Christmas feature." })
+	Groupboxes.Xmas_Master:AddToggle("XmasTheme", { Text = "8-bit Theme", Default = true, Tooltip = "Applies the dark green, red, white and gold palette to the interface." })
+	Groupboxes.Xmas_Master:AddToggle("XmasPixelFont", { Text = "Pixel Font", Default = false, Tooltip = "Uses the Arcade pixel font for interface text." })
+	Groupboxes.Xmas_Master:AddToggle("XmasRetroNotify", { Text = "Retro Notifications", Default = true, Tooltip = "Adds a pixel marker to notification titles." })
+	Groupboxes.Xmas_Master:AddButton({
+		Text = "Test Notification",
+		Func = function()
+			Functions.Notify({ Title = "Merry Christmas!", Body = "Ho ho ho." })
+		end,
+	})
+
+	Groupboxes.Xmas_Snow = Tabs.Christmas:AddLeftGroupbox("Window Effects")
+	Groupboxes.Xmas_Snow:AddToggle("XmasSnowfall", { Text = "Snowfall", Default = true, Tooltip = "Pixel snowflakes fall across the window." })
+	Groupboxes.Xmas_Snow:AddSlider("XmasSnowAmount", { Text = "Snowflake Amount", Min = 5, Max = 80, Default = 30, Rounding = 0, Compact = true })
+	Groupboxes.Xmas_Snow:AddToggle("XmasSnowAccum", { Text = "Snow Accumulation", Default = true, Tooltip = "Snow pile and icicles on the window, and snow caps in the world." })
+	Groupboxes.Xmas_Snow:AddToggle("XmasDecorations", { Text = "Christmas Decorations", Default = true, Tooltip = "Pixel-art decorations and blinking lights on the window, and decorations in the world." })
+
+	Groupboxes.Xmas_Extras = Tabs.Christmas:AddLeftGroupbox("Extras")
+	Groupboxes.Xmas_Extras:AddToggle("XmasHat", { Text = "Santa Hat", Default = true, Tooltip = "Puts a pixel Santa hat on your head. Only you can see it." })
+	Groupboxes.Xmas_Extras:AddToggle("XmasWorldSnow", { Text = "Falling Snow Around You", Default = false, Tooltip = "Snow particles that follow your camera." })
+	Groupboxes.Xmas_Extras:AddToggle("XmasWorldTint", { Text = "Warm Christmas Lighting", Default = false, Tooltip = "Adds a warm color tint to the whole screen." })
+
+	Groupboxes.Xmas_Sound = Tabs.Christmas:AddRightGroupbox("Sounds")
+	Groupboxes.Xmas_Sound:AddToggle("XmasSounds", { Text = "Christmas Sounds", Default = true, Tooltip = "Plays jingle-pitched sounds for buttons, toggles, dropdowns, tabs and notifications." })
+	Groupboxes.Xmas_Sound:AddSlider("XmasSoundVolume", { Text = "Volume", Min = 0, Max = 100, Default = 50, Rounding = 0, Compact = true })
+	Groupboxes.Xmas_Sound:AddInput("XmasSoundId", { Text = "Custom Sound ID", Default = "", Numeric = true, Finished = true, Placeholder = "Optional asset ID" })
+	Groupboxes.Xmas_Sound:AddButton({
+		Text = "Test Sound",
+		Func = function()
+			if not Feature("XmasSounds") then
+				Functions.Notify({ Title = "Enable Christmas Mode and Christmas Sounds first." })
+				return
+			end
+			PlaySound("Notify", true)
+		end,
+	})
+
+	Groupboxes.Xmas_World = Tabs.Christmas:AddRightGroupbox("World")
+	Groupboxes.Xmas_World:AddToggle("XmasWorld", { Text = "Christmas-ify World", Default = false, Tooltip = "Client-side decoration of the rooms around you." })
+	Groupboxes.Xmas_World:AddToggle("XmasWorldRecolor", { Text = "Recolor Objects", Default = true, Tooltip = "Randomly recolors suitable props in Christmas colors." })
+	Groupboxes.Xmas_World:AddSlider("XmasWorldDensity", { Text = "Decoration Density", Min = 1, Max = 10, Default = 4, Rounding = 0, Compact = true, Tooltip = "Applies to the current room right away and to every new room." })
+	Groupboxes.Xmas_World:AddButton({
+		Text = "Restore Original World",
+		DoubleClick = true,
+		Tooltip = "Removes every decoration and restores every recolored object.",
+		Func = function()
+			WorldStop()
+			if Toggles.XmasWorld.Value then
+				Toggles.XmasWorld:SetValue(false)
+			end
+			Functions.Notify({ Title = "World restored.", Body = "Christmas-ify World has been turned off." })
+		end,
+	})
+
+	for _, Name in ipairs({ "XmasMaster", "XmasTheme", "XmasPixelFont", "XmasSnowfall", "XmasSounds", "XmasWorld", "XmasHat", "XmasWorldSnow", "XmasWorldTint" }) do
+		Toggles[Name]:OnChanged(Refresh)
+	end
+	for _, Name in ipairs({ "XmasSnowAccum", "XmasDecorations", "XmasWorldRecolor" }) do
+		Toggles[Name]:OnChanged(function()
+			Refresh()
+			ScheduleRebuild()
+		end)
+	end
+	Options.XmasSnowAmount:OnChanged(function()
+		if Feature("XmasSnowfall") then
+			Refresh()
+		end
+	end)
+	Options.XmasWorldDensity:OnChanged(function()
+		ScheduleRebuild(true)
+	end)
+
+	CleanupChristmas = function()
+		if XmasUnloaded then
+			if NotifyWrapper and Functions.Notify == NotifyWrapper then
+				Functions.Notify = OriginalNotify
+			end
+			return
+		end
+		if Toggles.XmasMaster then
+			pcall(function()
+				Toggles.XmasMaster:SetValue(false)
+			end)
+		end
+		XmasUnloaded = true
+		XmasState.SoundToken += 1
+		XmasState.SoundsActive = false
+		for _, Connection in ipairs(XmasConns) do
+			pcall(function()
+				Connection:Disconnect()
+			end)
+		end
+		table.clear(XmasConns)
+		if SoundConn then
+			SoundConn:Disconnect()
+			SoundConn = nil
+		end
+		WorldStop()
+		DestroyOverlay()
+		ApplyTheme()
+		DestroyPool()
+		DestroyNotifications()
+		HatStop()
+		FlurryStop()
+		TintStop()
+		for _, Entry in ipairs(Wrapped) do
+			pcall(function()
+				Entry.Object.SetValue = Entry.Own
+			end)
+		end
+		table.clear(Wrapped)
+		if NotifyWrapper and Functions.Notify == NotifyWrapper then
+			Functions.Notify = OriginalNotify
+		end
+	end
+
+	Refresh()
+	end)
+	if not XmasOk then
+		warn("[Abysall] Christmas module failed to load: " .. tostring(XmasError))
+	end
+end
+
+
 while not Globals.MainUI and not Unloading do task.wait() end
 if Unloading then return end
 Abysall.Interface.ApplySettingsTab(Window)
