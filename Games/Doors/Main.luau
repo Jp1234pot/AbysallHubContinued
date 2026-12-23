@@ -10,7 +10,7 @@ if shared.Hastelepasta then
     return
 end
 
-local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/e66de362e136bf38263d8ebd3e360b0a588ac8d1/"
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/b7ea9ed571c73b45340c7ee35bccf213d415dbff/"
 local function LoadRemote(URL, ...)
     local Success, Source = pcall(game.HttpGet, game, URL)
     assert(Success and type(Source) == "string", tostring(Source))
@@ -6653,7 +6653,7 @@ Groupboxes.Floors_Farming:AddButton({
 	Tooltip = "Copies the death farm loadstring to your clipboard.",
 	Func = function()
 		toclipboard([==[
-local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/fix/doors-lifecycle-audit-2026-12-21/Scripts/DeathFarm.luau")
+local Success, Source = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/eb72f0bc0b1b45d4589af5b426c0d032a7dcbfa2/Scripts/DeathFarm.luau")
 if Success and type(Source) == "string" then
   local Chunk = loadstring(Source)
   if type(Chunk) == "function" then Chunk() end

@@ -1,5 +1,5 @@
 local LoadStart = tick()
-local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/e66de362e136bf38263d8ebd3e360b0a588ac8d1/"
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/b7ea9ed571c73b45340c7ee35bccf213d415dbff/"
 
 local function LoadRemote(URL, ...)
 	local Success, Source = pcall(game.HttpGet, game, URL)
