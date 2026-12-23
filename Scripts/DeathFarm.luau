@@ -119,13 +119,18 @@ end
 
 if #CurrentRooms:GetChildren() > 1 or LocalPlayer.Character then
 	SendCaption("Run has already started, joining a new run for best experience...")
-	if QueueTeleport then QueueTeleport(TeleportCode) end
+	QueueRun()
 	FireRemote("PlayAgain")
 	return
 end
 
-while #CurrentRooms:GetChildren() < 1 or not LocalPlayer.Character do
-	task.wait(1)
+local StartupDeadline = os.clock() + 90
+while (#CurrentRooms:GetChildren() < 1 or not LocalPlayer.Character) and os.clock() < StartupDeadline do
+	task.wait(0.25)
+end
+if #CurrentRooms:GetChildren() < 1 or not LocalPlayer.Character then
+	warn("[Abysall Hub] DeathFarm stopped: run or character did not initialize.")
+	return
 end
 
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 30)
