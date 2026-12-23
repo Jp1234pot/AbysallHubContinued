@@ -3916,6 +3916,7 @@ Groupboxes.Stairwell_Misc:AddToggle("CreakAggressionMeter", {
     Tooltip = "Shows Creak's aggression above its head."
 })
 
+do
 local CreakAggressionMetersTable = {}
 local CreakAggressionCamera = Workspace.CurrentCamera
 local CreakAggressionChildAddedConnection = nil
@@ -4086,6 +4087,8 @@ local function CleanupCreakAggression()
     end
 end
 
+Functions.CleanupCreakAggression = CleanupCreakAggression
+
 Toggles.CreakAggressionMeter:OnChanged(function(CreakToggleEnabled)
     if CreakToggleEnabled then
         for _, CreakEntityModel in ipairs(Objects.Entities or {}) do
@@ -4103,6 +4106,7 @@ Toggles.CreakAggressionMeter:OnChanged(function(CreakToggleEnabled)
         CleanupCreakAggression()
     end
 end)
+end
 
 Toggles.KillAllWithCart:OnChanged(function(KillAllWithCartState)
 	if not KillAllWithCartState then return end
@@ -9240,7 +9244,7 @@ Library:OnUnload(function()
 		DamSeekCutsceneConnection = nil
 	end
 	SafeUnloadStep(CancelKnobFarmWorker)
-	SafeUnloadStep(CleanupCreakAggression)
+	SafeUnloadStep(Functions.CleanupCreakAggression)
 	SafeUnloadStep(StopTimeShower)
 
 	local function DisconnectFeatureConnection(Connection)
@@ -9249,7 +9253,7 @@ Library:OnUnload(function()
 	local function CancelFeatureWorker(Worker)
 		if Worker then pcall(task.cancel, Worker) end
 	end
-	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, CreakAggressionChildAddedConnection, AutoLibraryRoomConnection } do
+	for _, Connection in { OrbitDroppedItemsConnection, antiNoiseConn, bypassNoiseConn, infConn, HonchoCorrectBoxConnection, HonchoAutoDepositConnection, HonchoWorkspaceAddedConnection, HonchoWorkspaceRemovedConnection, autoHotelProcessConn, ForgetMeNotConnection, WaterBypassConnection, AlmaConnection, AntiScribbles_Connection, DroneConnection, AntiClosetTrash_Connection, AntiRansom_Connection, AutoHotelLibraryRoomConnection, AutoHotelRoomsConnection, AutoHotelWorkspaceConnection, AutoHotelWorkspaceRemovedConnection, ShowEntityPathChildAddedConnection, AutoLibraryRoomConnection } do
 		DisconnectFeatureConnection(Connection)
 	end
 	for _, Worker in { BypassDronesStampedeConnection, TpNextDoorConnection, AutoHotelConnection, AutoHotelLibraryConnection, AutoHotelSeekConnection, AutoHotelEntityPauseWorker, SkipSeekHotelWorker, DisableStairwellCrusherWorker, DeleteStairwellCrusherWorker, MeldRemoverWorker, RemoveScreechWorker, SkipCutscenesHalloweenWorker, RemoveFogHalloweenWorker, DroppedItemValueWorker, SkipSeekMinesWorker, DamSeekWorker, AutoLibraryConnection, AutoBreakerRoomConnection } do
