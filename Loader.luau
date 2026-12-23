@@ -1,4 +1,5 @@
-if type(Abysall) == "table" and Abysall.Interface and Abysall.Environment then
+if type(Abysall) == "table" and type(Abysall.Interface) == "table"
+    and Abysall.Interface.Library and Abysall.Environment and Abysall.ESPLibrary then
     return
 end
 local GameList = {
