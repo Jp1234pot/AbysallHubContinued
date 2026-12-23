@@ -13,17 +13,33 @@ local function LoadRemote(URL, ...)
 	return Result
 end
 
+local function AbortLobbyStartup(Reason)
+	warn("[Abysall Hub] Doors lobby stopped: " .. Reason)
+	local Existing = getgenv().Abysall
+	if type(Existing) ~= "table" then return end
+
+	local Library = Existing.Interface and Existing.Interface.Library
+	if Library and type(Library.Unload) == "function" then
+		pcall(function() Library:Unload() end)
+	end
+	local ESPLibrary = Existing.ESPLibrary
+	if ESPLibrary and type(ESPLibrary.Unload) == "function" then
+		pcall(function() ESPLibrary:Unload() end)
+	end
+	if getgenv().Abysall == Existing then getgenv().Abysall = nil end
+end
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LocalPlayer = Players.LocalPlayer
 if not LocalPlayer then
-	warn("[Abysall Hub] Doors lobby stopped: LocalPlayer is unavailable.")
+	AbortLobbyStartup("LocalPlayer is unavailable.")
 	return
 end
 
 local RemotesFolder = ReplicatedStorage:WaitForChild("RemotesFolder", 30)
 if not RemotesFolder then
-	warn("[Abysall Hub] Doors lobby stopped: RemotesFolder did not load.")
+	AbortLobbyStartup("RemotesFolder did not load.")
 	return
 end
 
@@ -32,7 +48,7 @@ while not LocalPlayer.Character and os.clock() < CharacterDeadline do
 	task.wait(0.1)
 end
 if not LocalPlayer.Character then
-	warn("[Abysall Hub] Doors lobby stopped: character did not spawn.")
+	AbortLobbyStartup("character did not spawn.")
 	return
 end
 
