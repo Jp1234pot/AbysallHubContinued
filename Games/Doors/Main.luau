@@ -5440,6 +5440,7 @@ Groupboxes.Visuals_Entities:AddSlider("ShowEntityPathLineThickness", {
     Rounding = 2
 })
 
+do
 local ShowEntityPathLines = {}
 
 local function ShowEntityPathClearAllLines()
@@ -5608,10 +5609,11 @@ Options.ShowEntityPathLineThickness:OnChanged(function()
         ShowEntityPathUpdateAll()
     end
 end)
-
+end
 
 Groupboxes.Visuals_Entities:AddDivider()
 
+do
 local ItemsToNotify = {}
 for Index, Name in pairs(ItemNames) do
 	if not table.find(ItemsToNotify, Name) then
@@ -5625,6 +5627,7 @@ Groupboxes.Visuals_Entities:AddDropdown("NotifyItemList", {
 	Values = ItemsToNotify,
 	Multi = true, AllowNull = true
 })
+end
 Groupboxes.Visuals_Entities:AddToggle("NotifyItemsToggle",    { Text = "Notify Items",    Default = false, Tooltip = "Sends a notification when an item spawns." })
 Groupboxes.Visuals_Entities:AddToggle("NotifyItemsShowDistance",    { Text = "Show Distance",    Default = false, Tooltip = "Shows how far away the item is in the notification." })
 Groupboxes.Visuals_Entities:AddDivider()
@@ -6663,6 +6666,7 @@ end
 	DisabledTooltip = Globals.IncompatibleMessage
 })
 
+do
 Globals.KnobFarmActive = false
 Globals.KnobFarmStarted = false
 local KnobFarmGeneration = 0
@@ -6762,6 +6766,9 @@ Connections.KnobFarm = Services.RunService.Heartbeat:Connect(function()
 	local Generation = KnobFarmGeneration
 	task.spawn(RunKnobFarmWorker, Generation)
 end)
+
+Functions.CancelKnobFarmWorker = CancelKnobFarmWorker
+end
 
 local MainHook
 local OtherHook
@@ -8391,6 +8398,7 @@ Connections.PromptAnimationFixer1 = Services.ProximityPromptService.PromptButton
 	end
 end)
 
+do
 local PreviousObjectQueue = Globals.ObjectQueue
 Globals.ObjectQueue = {}
 local ObjectQueueHead = 1
@@ -8528,6 +8536,14 @@ end)
 
 for _, Object in Services.Workspace:GetDescendants() do
   Functions.QueueObject(Object)
+end
+
+Functions.CleanupObjectQueue = function()
+	ObjectQueueGeneration += 1
+	table.clear(ObjectRetryCounts)
+	table.clear(Globals.ObjectQueue)
+	ObjectQueueHead, ObjectQueueTail = 1, 0
+end
 end
 
 for _, Player in Services.Players:GetPlayers() do
@@ -9234,11 +9250,8 @@ Library:OnUnload(function()
 	Unloading = true
 	AutoHotelGeneration += 1
 	CharacterHandleGeneration += 1
-	ObjectQueueGeneration += 1
 	HonchoGeneration += 1
-	table.clear(ObjectRetryCounts)
-	table.clear(Globals.ObjectQueue)
-	ObjectQueueHead, ObjectQueueTail = 1, 0
+	SafeUnloadStep(Functions.CleanupObjectQueue)
 	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
 	PromptQueueHead, PromptQueueTail = 1, 0
 	table.clear(PromptsToFire)
@@ -9250,7 +9263,7 @@ Library:OnUnload(function()
 		SafeUnloadStep(function() DamSeekCutsceneConnection:Disconnect() end)
 		DamSeekCutsceneConnection = nil
 	end
-	SafeUnloadStep(CancelKnobFarmWorker)
+	SafeUnloadStep(Functions.CancelKnobFarmWorker)
 	SafeUnloadStep(Functions.CleanupCreakAggression)
 	SafeUnloadStep(StopTimeShower)
 
