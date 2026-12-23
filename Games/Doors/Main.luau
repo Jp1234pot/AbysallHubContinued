@@ -9618,42 +9618,34 @@ do
 			return
 		end
 		local Wanted = MasterOn() and On("XmasTheme")
-		local WantFont = Wanted and On("XmasPixelFont")
+		local WantFont = MasterOn() and On("XmasPixelFont")
 		local Changed = false
 		if Wanted then
 			if not XmasState.SavedScheme then
 				XmasState.SavedScheme = {}
-				for Key in pairs(ThemeValues) do
-					XmasState.SavedScheme[Key] = Scheme[Key]
-				end
-				for Key, Value in pairs(ThemeValues) do
-					Scheme[Key] = Value
-				end
-				Changed = true
+				for Key in pairs(ThemeValues) do XmasState.SavedScheme[Key] = Scheme[Key] end
+			end
+			for Key, Value in pairs(ThemeValues) do
+				if Scheme[Key] ~= Value then Scheme[Key] = Value; Changed = true end
 			end
 		elseif XmasState.SavedScheme then
 			for Key, Value in pairs(XmasState.SavedScheme) do
-				Scheme[Key] = Value
+				if Scheme[Key] == ThemeValues[Key] then Scheme[Key] = Value; Changed = true end
 			end
 			XmasState.SavedScheme = nil
-			Changed = true
 		end
+		local ArcadeFont = Font.fromEnum(Enum.Font.Arcade)
 		if WantFont then
-			if XmasState.SavedFont == nil then
-				XmasState.SavedFont = Scheme.Font or false
-				Scheme.Font = Font.fromEnum(Enum.Font.Arcade)
-				Changed = true
-			end
-		elseif XmasState.SavedFont ~= nil then
-			if XmasState.SavedFont then
-				Scheme.Font = XmasState.SavedFont
-			end
+			if not XmasState.SavedFont then XmasState.SavedFont = { Value = Scheme.Font } end
+			if Scheme.Font ~= ArcadeFont then Scheme.Font = ArcadeFont; Changed = true end
+		elseif XmasState.SavedFont then
+			if Scheme.Font == ArcadeFont then Scheme.Font = XmasState.SavedFont.Value; Changed = true end
 			XmasState.SavedFont = nil
-			Changed = true
 		end
 		if Changed then
 			pcall(function()
-				Library:UpdateColorsUsingRegistry()
+				if Scheme.Font ~= false and Scheme.Font ~= nil then Library:SetFont(Scheme.Font)
+				else Library:UpdateColorsUsingRegistry() end
 			end)
 		end
 	end
@@ -10178,18 +10170,15 @@ do
 			return
 		end
 		local Screen = Library.ScreenGui
-		if not Screen or not Screen.Enabled then
-			return
-		end
-		HookElements()
-		HookTabs()
+		local Main = GetMain()
+		if not Screen or not Screen.Enabled or not Library.Toggled or not Main or not Main.Visible then return end
 		local Point = Vector2.new(Input.Position.X, Input.Position.Y)
 		if Screen.IgnoreGuiInset then
 			Point += GuiService:GetGuiInset()
 		end
 		local Best, BestZ
 		for _, Object in ipairs(Screen:GetDescendants()) do
-			if Object:IsA("GuiButton") and Object.Visible and not TabButtons[Object] then
+			if Object:IsA("GuiButton") and Object.Visible and Object.Active and not TabButtons[Object] then
 				local Position, Size = Object.AbsolutePosition, Object.AbsoluteSize
 				if Size.X > 0 and Point.X >= Position.X and Point.X <= Position.X + Size.X and Point.Y >= Position.Y and Point.Y <= Position.Y + Size.Y then
 					if VisibleChain(Object, Screen) and (not BestZ or Object.ZIndex >= BestZ) then
@@ -10329,6 +10318,13 @@ do
 	end
 
 	local function ShowNotification(Settings)
+		local Duration = Settings.Time
+		local Seconds
+		if typeof(Duration) ~= "Instance" then
+			Seconds = tonumber(Duration) or 5
+			if Seconds ~= Seconds or Seconds == math.huge or Seconds == -math.huge then Seconds = 5 end
+			Seconds = math.max(0, Seconds)
+		end
 		if not EnsureNotifyGui() then
 			error("notification container unavailable")
 		end
@@ -10398,7 +10394,6 @@ do
 		Item.Wrap, Item.Inner = Wrap, Inner
 		NotifyList[#NotifyList + 1] = Item
 		Services.TweenService:Create(Inner, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
-		local Duration = Settings.Time
 		if typeof(Duration) == "Instance" then
 			Bar.Visible = false
 			if Duration.Parent == nil then
@@ -10410,11 +10405,11 @@ do
 				end)
 			end
 		else
-			local Seconds = tonumber(Duration) or 5
-			Services.TweenService:Create(Bar, TweenInfo.new(Seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 4) }):Play()
-			RuntimeDelay(Seconds, function()
-				Dismiss(Item)
-			end)
+			if Seconds <= 0 then Dismiss(Item)
+			else
+				Services.TweenService:Create(Bar, TweenInfo.new(Seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 4) }):Play()
+				RuntimeDelay(Seconds, function() Dismiss(Item) end)
+			end
 		end
 	end
 
@@ -11466,15 +11461,13 @@ do
 		end)
 	end
 
-	local Hat = { Active = false, Generation = 0, Folder = nil, Conns = {}, HeadConn = nil }
+	local Hat = { Active = false, Generation = 0, Folder = nil, Conns = {}, HeadConn = nil, HeadWaitConn = nil }
 	local Flurry = { Part = nil, Conn = nil }
 	local Tint = { Effect = nil }
 
 	local function HatClear()
-		if Hat.HeadConn then
-			Hat.HeadConn:Disconnect()
-			Hat.HeadConn = nil
-		end
+		if Hat.HeadConn then Hat.HeadConn:Disconnect(); Hat.HeadConn = nil end
+		if Hat.HeadWaitConn then Hat.HeadWaitConn:Disconnect(); Hat.HeadWaitConn = nil end
 		if Hat.Folder then
 			Hat.Folder:Destroy()
 			Hat.Folder = nil
@@ -11488,10 +11481,17 @@ do
 		Hat.Generation += 1
 		local Generation = Hat.Generation
 		HatClear()
-		local Head = Character:WaitForChild("Head", 5)
-		if Generation ~= Hat.Generation or not Hat.Active or Character ~= LocalPlayer.Character or not Head or not Head:IsA("BasePart") or Character.Parent == nil then
+		local Head = Character:FindFirstChild("Head")
+		if not Head then
+			Hat.HeadWaitConn = Character.ChildAdded:Connect(function(Child)
+				if Child.Name == "Head" and Child:IsA("BasePart") then
+					if Hat.HeadWaitConn then Hat.HeadWaitConn:Disconnect(); Hat.HeadWaitConn = nil end
+					if Generation == Hat.Generation and Hat.Active and Character == LocalPlayer.Character then RuntimeSpawn(HatAttach, Character) end
+				end
+			end)
 			return
 		end
+		if Generation ~= Hat.Generation or not Hat.Active or Character ~= LocalPlayer.Character or not Head:IsA("BasePart") or Character.Parent == nil then return end
 		local K = Head.Size.Z
 		local Top = Head.Size.Y / 2
 		local Folder = Instance.new("Folder")
@@ -11575,9 +11575,8 @@ do
 	end
 
 	local function FlurryStart()
-		if Flurry.Part then
-			return
-		end
+		if Flurry.Part and Flurry.Part.Parent then return end
+		FlurryStop()
 		local Part = Instance.new("Part")
 		Part.Name = RandomName()
 		Part.Anchored = true
@@ -11621,9 +11620,8 @@ do
 	end
 
 	local function TintStart()
-		if Tint.Effect then
-			return
-		end
+		if Tint.Effect and Tint.Effect.Parent then return end
+		Tint.Effect = nil
 		local Effect = Instance.new("ColorCorrectionEffect")
 		Effect.Name = RandomName()
 		Effect.TintColor = Color3.fromRGB(255, 236, 226)
@@ -11655,11 +11653,8 @@ do
 		else
 			FlurryStop()
 		end
-		if Feature("XmasWorldTint") then
-			TintStart()
-		else
-			TintStop()
-		end
+		if Feature("XmasWorldTint") then TintStart() else TintStop() end
+		if not Feature("XmasRetroNotify") then DestroyNotifications() end
 	end
 
 	Tabs.Christmas = Window:AddTab("Christmas", "snowflake")
