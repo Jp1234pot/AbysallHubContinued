@@ -7792,7 +7792,7 @@ Functions.HandleObject = function(Object)
 		local Open = Door and WaitForObjectChild(Door, "Open")
 		if not Open then
 			DoorConn:Disconnect()
-			return false
+			return
 		end
 		Open.Played:Once(function()
 			DoorConn:Disconnect()
@@ -9221,6 +9221,7 @@ Library:OnUnload(function()
 	CharacterHandleGeneration += 1
 	ObjectQueueGeneration += 1
 	HonchoGeneration += 1
+	table.clear(ObjectRetryCounts)
 	table.clear(Globals.ObjectQueue)
 	ObjectQueueHead, ObjectQueueTail = 1, 0
 	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
