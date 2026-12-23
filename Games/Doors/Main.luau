@@ -8593,6 +8593,7 @@ Connections.PlayerHandler = Services.Players.PlayerAdded:Connect(function(Player
 	end)
 end)
 
+do
 local PromptsToFire = {}
 local PromptQueueHead, PromptQueueTail = 1, 0
 local PromptQueued = setmetatable({}, { __mode = "k" })
@@ -8698,6 +8699,15 @@ if not Functions.FirePrompt then
 			if not ok then warn("[Abysall] Prompt fallback failed: "..tostring(err)) end
 		end
 	end)
+end
+
+
+Functions.CleanupPromptQueue = function()
+	table.clear(PromptsToFire)
+	table.clear(PromptQueued)
+	table.clear(PromptCooldown)
+	PromptQueueHead, PromptQueueTail = 1, 0
+end
 end
 
 local AutoInteractBlacklist = {
@@ -8891,6 +8901,7 @@ local function TriggerPromptInternal(Prompt)
 	Functions.FirePrompt(Prompt)
 	if Floor == "OldHotel" then task.wait() end
 end
+do
 local TriggeringPrompts = setmetatable({}, { __mode = "k" })
 Functions.TriggerPrompt = function(Prompt)
 	if Unloading or not IsValidPrompt(Prompt) or TriggeringPrompts[Prompt] then return end
@@ -8926,6 +8937,9 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
     end
   end
 end)
+
+
+end
 
 Connections.InfiniteItemsHandler = Services.ProximityPromptService.PromptTriggered:Connect(function(Object)
 	if not IsValidPrompt(Object) or not Object:GetAttribute("FakePrompt") then return end
@@ -9041,6 +9055,7 @@ Connections.FogHandler2 = Services.Lighting.DescendantAdded:Connect(function(Obj
 	table.insert(Globals.FogInstances, Object)
 end)
 
+do
 local RusherAliases = { Rush=true, Bash=true, Scribbles=true, DronesStampede=true, Ambush=true, Eyes=true, Lookman=true, Blitz=true, ["A-60"]=true, ["A-120"]=true, AR0xMBUSH=true, ["RNIUSHCG=="]=true, ["Custom Entity"]=true }
 
 local function HandleEntitySpawnUnsafe(Entity)
@@ -9162,6 +9177,10 @@ Connections.EntityDescendantHandler = Services.Workspace.DescendantAdded:Connect
 	end
 end)
 
+
+end
+
+do
 local LastClean = os.clock()
 local CleanArrayIndex = 0
 local RemovedConnections = {}
@@ -9217,6 +9236,9 @@ Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
   end
 end)
 
+
+end
+
 local LastPromptFix = tick()
 Connections.PromptFixer = Services.RunService.Heartbeat:Connect(function()
 	if tick() - LastPromptFix <= 0.5 then return end
@@ -9253,9 +9275,7 @@ Library:OnUnload(function()
 	HonchoGeneration += 1
 	SafeUnloadStep(Functions.CleanupObjectQueue)
 	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
-	PromptQueueHead, PromptQueueTail = 1, 0
-	table.clear(PromptsToFire)
-	table.clear(PromptCooldown)
+	SafeUnloadStep(Functions.CleanupPromptQueue)
 	SafeUnloadStep(Functions.InvalidateAllIntervalWorkers)
 	DamSeekGeneration += 1
 	SkipSeekMinesGeneration += 1
