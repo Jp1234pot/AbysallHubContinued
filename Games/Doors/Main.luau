@@ -977,7 +977,14 @@ FakeEvents.Shade_Real   = RemotesFolder:FindFirstChild("ShadeResult")
 if not FakeEvents.Screech_Real or not FakeEvents.Shade_Real then
 	Functions.Notify({ Title = "Doors startup failed", Body = "Required remotes disappeared during initialization.", Time = 8 })
 	shared.Hastelepasta = false
-	getgenv().Abysall = nil
+	SafeUnloadStep(function()
+		if Library and type(Library.Unload) == "function" then Library:Unload() end
+	end)
+	SafeUnloadStep(function()
+		local ESPLibrary = Abysall and Abysall.ESPLibrary
+		if ESPLibrary and type(ESPLibrary.Unload) == "function" then ESPLibrary:Unload() end
+	end)
+	if getgenv().Abysall == Abysall then getgenv().Abysall = nil end
 	return
 end
 FakeEvents.A90_Real     = RemotesFolder:FindFirstChild("A90")
@@ -1401,13 +1408,11 @@ local function ResolveDoorNumber(obj, floor)
 	local grandparent = parent and parent.Parent
 	local number = (parent and tonumber(parent.Name)) or (grandparent and tonumber(grandparent.Name))
 	if not number or number ~= number or number == math.huge or number == -math.huge then return nil end
-	local resolved
+	local resolved = number + 1
 	if floor == "Mines" then
-		resolved = number + 100
+		resolved += 100
 	elseif floor == "Backdoor" then
-		resolved = number - 50
-	else
-		resolved = number + 1
+		resolved -= 50
 	end
 	if resolved ~= resolved or resolved == math.huge or resolved == -math.huge then return nil end
 	return resolved
@@ -3409,7 +3414,7 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 		if HonchoProcessedRooms[Room] == Token then return end
 		HonchoProcessedRooms[Room] = Token
 		task.wait(3)
-		if Token ~= HonchoGeneration or not Toggles.HonchoCorrectBoxESP.Value
+		if Unloading or Token ~= HonchoGeneration or not Toggles.HonchoCorrectBoxESP.Value
 			or RoomSet ~= CurrentRooms or RoomSet ~= workspace:FindFirstChild("CurrentRooms") or Room.Parent ~= RoomSet then
 			if HonchoProcessedRooms[Room] == Token then HonchoProcessedRooms[Room] = nil end
 			return
@@ -5694,6 +5699,12 @@ local ObjectiveLabels = {
 
 Toggles.ObjectiveESPToggle:OnChanged(function(Value)
 	for _, Object in Objects.Objectives do
+		local Target = Object
+		if Object.Name == "WaterPump" then
+			Target = Object:FindFirstChild("Wheel")
+		elseif Object.Name == "VineGuillotine" then
+			Target = Object:FindFirstChild("Lever")
+		end
 		if Value then
 			local Label = ObjectiveLabels[Object.Name]
 			if Object.Name == "TimerLever" then
@@ -5708,8 +5719,8 @@ Toggles.ObjectiveESPToggle:OnChanged(function(Value)
 			if Label then
 				Functions.AddESP({ Object = Object, Text = Label, Color = Options.ObjectiveESPColor.Value }, true)
 			end
-		else
-			Functions.RemoveESP(Object)
+		elseif Target then
+			Functions.RemoveESP(Target)
 		end
 	end
 end)
@@ -7634,7 +7645,7 @@ Functions.HandleObject = function(Object)
 		table.insert(Objects.Objectives, Object)
 	elseif Name == "WaterPump" then
 		local Wheel = WaitForObjectChild(Object, "Wheel")
-		if not Wheel then return end
+		if not Wheel then return false end
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Wheel, Text = "Water Pump", Color = Options.ObjectiveESPColor.Value }, true) end
 		Wheel.Sound.Played:Once(function()
 			Object:SetAttribute("Abysall_Completed", true)
@@ -7746,7 +7757,7 @@ Functions.HandleObject = function(Object)
 			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		else
 			local Root = WaitForObjectChild(Object, "Door")
-			if not Root then return end
+			if not Root then return false end
 			local HP = Instance.new("Part", Object)
 			HP.Transparency = 0.999
 			HP.Size = Root.Size
@@ -7781,7 +7792,7 @@ Functions.HandleObject = function(Object)
 		local Open = Door and WaitForObjectChild(Door, "Open")
 		if not Open then
 			DoorConn:Disconnect()
-			return
+			return false
 		end
 		Open.Played:Once(function()
 			DoorConn:Disconnect()
@@ -8377,6 +8388,7 @@ local ObjectQueueWorkers = 0
 local ObjectQueueWorkerLimit = 4
 local QueuedObjects = setmetatable({}, { __mode = "k" })
 local ProcessedObjects = setmetatable({}, { __mode = "k" })
+local ObjectRetryCounts = setmetatable({}, { __mode = "k" })
 
 local AllowedInstances = {
 	Lava=true, GoldPile=true, KeyObtain=true, Drakobloxxer=true, FuseObtain=true,
@@ -8467,11 +8479,29 @@ Connections.QueueConnection = Services.RunService.Heartbeat:Connect(function()
   ObjectQueueWorkers += 1
   local Generation = ObjectQueueGeneration
   task.spawn(function()
-    local Success, ErrorMessage = pcall(Functions.HandleObject, Object)
+    local Success, Result = pcall(Functions.HandleObject, Object)
     if Generation == ObjectQueueGeneration and not Unloading then
-      if Success then ProcessedObjects[Object] = true end
       QueuedObjects[Object] = nil
-      if not Success then warn(tostring(ErrorMessage)) end
+      if Success and Result ~= false then
+        ProcessedObjects[Object] = true
+        ObjectRetryCounts[Object] = nil
+      else
+        if not Success then warn(tostring(Result)) end
+        local Attempts = (ObjectRetryCounts[Object] or 0) + 1
+        ObjectRetryCounts[Object] = Attempts
+        if Attempts <= 3 then
+          task.delay(1, function()
+            if not Unloading and Generation == ObjectQueueGeneration and IsQueueObjectEligible(Object) then
+              EnqueueObject(Object)
+            else
+              ObjectRetryCounts[Object] = nil
+            end
+          end)
+        else
+          warn("[Abysall Hub] Object processing abandoned after retries: " .. Object:GetFullName())
+          ObjectRetryCounts[Object] = nil
+        end
+      end
     end
     ObjectQueueWorkers = math.max(0, ObjectQueueWorkers - 1)
   end)
@@ -9190,6 +9220,7 @@ Library:OnUnload(function()
 	AutoHotelGeneration += 1
 	CharacterHandleGeneration += 1
 	ObjectQueueGeneration += 1
+	HonchoGeneration += 1
 	table.clear(Globals.ObjectQueue)
 	ObjectQueueHead, ObjectQueueTail = 1, 0
 	Globals.AutoReviveGeneration = (Globals.AutoReviveGeneration or 0) + 1
