@@ -10151,6 +10151,35 @@ do
 		end
 	end
 
+	local GenericButtons = setmetatable({}, { __mode = "k" })
+
+	local function HookGenericButton(Object)
+		if not Object:IsA("GuiButton") or GenericButtons[Object] or TabButtons[Object] then return end
+		GenericButtons[Object] = true
+		XmasConns[#XmasConns + 1] = Object.MouseButton1Click:Connect(function()
+			if XmasUnloaded or not Object.Parent or not Object.Active or not Feature("XmasSounds") then return end
+			local Main = GetMain()
+			if not Library.Toggled or not Main or not Main.Visible then return end
+			local ClickedAt = os.clock()
+			local Token = XmasState.SoundToken
+			RuntimeDelay(0.08, function()
+				if Token == XmasState.SoundToken and Feature("XmasSounds") and XmasState.LastSpecific < ClickedAt then
+					PlaySound("Button")
+				end
+			end)
+		end)
+	end
+
+	local function HookGenericButtons()
+		local Screen = Library.ScreenGui
+		if not Screen then return end
+		for _, Object in ipairs(Screen:GetDescendants()) do HookGenericButton(Object) end
+		if not XmasState.GenericDescendantConn then
+			XmasState.GenericDescendantConn = Screen.DescendantAdded:Connect(HookGenericButton)
+			XmasConns[#XmasConns + 1] = XmasState.GenericDescendantConn
+		end
+	end
+
 	local function VisibleChain(Object, Screen)
 		local Parent = Object.Parent
 		while Parent and Parent ~= Screen do
@@ -10162,42 +10191,6 @@ do
 		return true
 	end
 
-	local function OnInput(Input)
-		if XmasUnloaded then
-			return
-		end
-		if Input.UserInputType ~= Enum.UserInputType.MouseButton1 and Input.UserInputType ~= Enum.UserInputType.Touch then
-			return
-		end
-		local Screen = Library.ScreenGui
-		local Main = GetMain()
-		if not Screen or not Screen.Enabled or not Library.Toggled or not Main or not Main.Visible then return end
-		local Point = Vector2.new(Input.Position.X, Input.Position.Y)
-		if Screen.IgnoreGuiInset then
-			Point += GuiService:GetGuiInset()
-		end
-		local Best, BestZ
-		for _, Object in ipairs(Screen:GetDescendants()) do
-			if Object:IsA("GuiButton") and Object.Visible and Object.Active and not TabButtons[Object] then
-				local Position, Size = Object.AbsolutePosition, Object.AbsoluteSize
-				if Size.X > 0 and Point.X >= Position.X and Point.X <= Position.X + Size.X and Point.Y >= Position.Y and Point.Y <= Position.Y + Size.Y then
-					if VisibleChain(Object, Screen) and (not BestZ or Object.ZIndex >= BestZ) then
-						Best = Object
-						BestZ = Object.ZIndex
-					end
-				end
-			end
-		end
-		if Best then
-			local ClickedAt = os.clock()
-			local Token = XmasState.SoundToken
-			RuntimeDelay(0.06, function()
-				if Token == XmasState.SoundToken and Feature("XmasSounds") and XmasState.LastSpecific < ClickedAt then
-					PlaySound("Button")
-				end
-			end)
-		end
-	end
 
 	local function UpdateSounds()
 		if Feature("XmasSounds") then
@@ -10207,10 +10200,8 @@ do
 			end
 			HookElements()
 			HookTabs()
+			HookGenericButtons()
 			BuildPool()
-			if not SoundConn then
-				SoundConn = UserInputService.InputBegan:Connect(OnInput)
-			end
 		else
 			if XmasState.SoundsActive then
 				XmasState.SoundToken += 1
@@ -10448,10 +10439,24 @@ do
 		"vent", "chest", "toolbox", "locker", "drawer", "hole", "anchor", "cart", "scrapper", "alarm", "mirror",
 		"deposit", "tank", "cellar", "vine", "guillotine", "bridge", "kill", "lava", "scarywall", "obstruct",
 		"padlock", "terminal", "switch", "portal", "teleport", "spawn", "camera", "rush", "ambush", "screech",
+		"valve", "colorcode", "colourcode", "clue", "puzzle", "dial", "meter", "gauge", "pipe", "faucet",
+		"fusebox", "battery", "socket", "wire", "control", "console", "display", "indicator", "switchboard",
 	}
 
 	local function IsCritical(Inst)
 		local Lower = Inst.Name:lower()
+		for Attribute in pairs(Inst:GetAttributes()) do
+			local Key = tostring(Attribute):lower()
+			if Key:find("critical", 1, true) or Key:find("functional", 1, true) or Key:find("puzzle", 1, true) then
+				return true
+			end
+		end
+		for _, Tag in ipairs(Services.CollectionService:GetTags(Inst)) do
+			local LowerTag = Tag:lower()
+			if LowerTag:find("critical", 1, true) or LowerTag:find("functional", 1, true) or LowerTag:find("puzzle", 1, true) then
+				return true
+			end
+		end
 		for _, Word in ipairs(CriticalWords) do
 			if Lower:find(Word, 1, true) then
 				return true
@@ -10911,7 +10916,12 @@ do
 		for _, Part in ipairs(RS.Recolored) do
 			local Original = World.Originals[Part]
 			if Original and Part.Parent then
-				Part.Color = Original.Color
+				for _, XmasColor in ipairs(RecolorColors) do
+					if Part.Color == XmasColor then
+						Part.Color = Original.Color
+						break
+					end
+				end
 			end
 			World.Originals[Part] = nil
 		end
@@ -11411,7 +11421,12 @@ do
 		end
 		for Part, Original in pairs(World.Originals) do
 			if Part.Parent then
-				Part.Color = Original.Color
+				for _, XmasColor in ipairs(RecolorColors) do
+					if Part.Color == XmasColor then
+						Part.Color = Original.Color
+						break
+					end
+				end
 			end
 		end
 		table.clear(World.Originals)
