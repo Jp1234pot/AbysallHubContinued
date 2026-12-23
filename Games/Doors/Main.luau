@@ -10819,6 +10819,7 @@ do
 			return
 		end
 		local Rows = SpriteMaps[SpriteKeys[math.random(#SpriteKeys)]]
+		if World.Total + 14 > 2500 or RS.Count + 14 > RS.Limit then return end
 		local Anchor = Instance.new("Part")
 		Anchor.Name = "Anchor"
 		Anchor.Anchored = true
@@ -10972,9 +10973,11 @@ do
 	end
 
 	local function BuildDecor(RS, Version, Density)
+		if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 		local Counter = { T = os.clock() }
 		local Trees = Shuffle({ table.unpack(RS.Trees) })
 		for Index = 1, math.min(#Trees, 6) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			if Trees[Index].Parent then
 				Make(RS, "Trees", "Tree", DecorateTree, Trees[Index])
 			end
@@ -10983,6 +10986,7 @@ do
 			end
 		end
 		for _ = 1, math.max(2, math.ceil(Density * 0.6)) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Point, Normal = WallSpot(RS, 4.6, 1.3, 0.8)
 			if Point then
 				Make(RS, "Lights", "LightString", BuildLights, Point, Normal)
@@ -10992,6 +10996,7 @@ do
 			end
 		end
 		for _ = 1, math.max(2, math.ceil(Density * 0.5)) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Point, Normal = WallSpot(RS, 1.9, 2.3, 0.9)
 			if Point then
 				Make(RS, "Wreaths", "Wreath", BuildWreath, Point, Normal)
@@ -11001,6 +11006,7 @@ do
 			end
 		end
 		for _ = 1, math.ceil(Density * 0.4) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Point, Normal = WallSpot(RS, 0.8, 1.6, 0.7)
 			if Point then
 				Make(RS, "Stockings", "Stocking", BuildStocking, Point, Normal)
@@ -11010,6 +11016,7 @@ do
 			end
 		end
 		for _ = 1, math.ceil(Density * 0.7) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Point = WallSpot(RS, 0.9, 0.9, 0.4)
 			if Point then
 				Make(RS, "Sprites", "Sprite", BuildWorldSprite, Point)
@@ -11019,6 +11026,7 @@ do
 			end
 		end
 		for _ = 1, Density do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Scale = 0.7 + math.random() * 0.5
 			local Point = FloorPoint(RS, 0.9 * Scale + 0.1, 5 * Scale)
 			if Point then
@@ -11029,6 +11037,7 @@ do
 			end
 		end
 		for _ = 1, Density + 1 do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Scale = 0.8 + math.random() * 0.6
 			local Stack = math.random() < 0.4
 			local Point = FloorPoint(RS, 1.1 * Scale, (Stack and 2.5 or 1.6) * Scale)
@@ -11040,6 +11049,7 @@ do
 			end
 		end
 		for _ = 1, math.ceil(Density * 0.3) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Scale = 0.85 + math.random() * 0.4
 			local Point = FloorPoint(RS, 1 * Scale, 4.4 * Scale)
 			if Point then
@@ -11050,6 +11060,7 @@ do
 			end
 		end
 		for _ = 1, math.ceil(Density * 0.5) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 			local Scale = 0.8 + math.random() * 0.5
 			local Point = FloorPoint(RS, 0.8 * Scale, 3.3 * Scale)
 			if Point then
@@ -11073,11 +11084,13 @@ do
 	end
 
 	local function BuildSnow(RS, Version, Density)
+		if World.Total >= 2500 or RS.Count >= RS.Limit then return true end
 		local Counter = { T = os.clock() }
 		RS.Counting = "Snow"
 		local Candidates = Shuffle({ table.unpack(RS.Snow) })
 		local Finished = true
 		for Index = 1, math.min(#Candidates, Density * 4) do
+			if World.Total >= 2500 or RS.Count >= RS.Limit then break end
 			Make(RS, "SnowCaps", "SnowCap", BuildSnowCap, Candidates[Index])
 			if not Pause(RS, Version, Counter) then
 				Finished = false
@@ -11107,24 +11120,35 @@ do
 			DoRecolor(RS, Density)
 			RS.Built.Recolor = true
 		end
-		if RS.Built.Decor and (not WantDecor or Force) then
+		if not WantDecor or Force then
 			ClearDecor(RS)
 			RS.Built.Decor = false
 		end
-		if WantDecor and not RS.Built.Decor then
+		if WantDecor and (not RS.Built.Decor or Force) then
 			ClearDecor(RS)
-			RS.Built.Decor = BuildDecor(RS, Version, Density)
-			if not RS.Built.Decor then
+			local Built = BuildDecor(RS, Version, Density)
+			if Version ~= RS.Version then return end
+			if not Built then
+				ClearDecor(RS)
+				RS.Built.Decor = false
 				return
 			end
+			RS.Built.Decor = true
 		end
-		if RS.Built.Snow and not WantSnow then
+		if not WantSnow or Force then
 			ClearSnow(RS)
 			RS.Built.Snow = false
 		end
-		if WantSnow and not RS.Built.Snow then
+		if WantSnow and (not RS.Built.Snow or Force) then
 			ClearSnow(RS)
-			RS.Built.Snow = BuildSnow(RS, Version, Density)
+			local Built = BuildSnow(RS, Version, Density)
+			if Version ~= RS.Version then return end
+			if not Built then
+				ClearSnow(RS)
+				RS.Built.Snow = false
+				return
+			end
+			RS.Built.Snow = true
 		end
 	end
 
