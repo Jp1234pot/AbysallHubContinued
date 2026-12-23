@@ -11421,11 +11421,14 @@ do
 	end
 
 	local function HatAttach(Character)
+		if Character ~= LocalPlayer.Character then
+			return
+		end
 		Hat.Generation += 1
 		local Generation = Hat.Generation
 		HatClear()
 		local Head = Character:WaitForChild("Head", 5)
-		if Generation ~= Hat.Generation or not Hat.Active or not Head or not Head:IsA("BasePart") or Character.Parent == nil then
+		if Generation ~= Hat.Generation or not Hat.Active or Character ~= LocalPlayer.Character or not Head or not Head:IsA("BasePart") or Character.Parent == nil then
 			return
 		end
 		local K = Head.Size.Z
