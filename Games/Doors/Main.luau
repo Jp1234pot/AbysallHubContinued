@@ -8485,8 +8485,7 @@ Connections.QueueConnection = Services.RunService.Heartbeat:Connect(function()
       if Success and Result ~= false then
         ProcessedObjects[Object] = true
         ObjectRetryCounts[Object] = nil
-      else
-        if not Success then warn(tostring(Result)) end
+      elseif Success then
         local Attempts = (ObjectRetryCounts[Object] or 0) + 1
         ObjectRetryCounts[Object] = Attempts
         if Attempts <= 3 then
@@ -8500,7 +8499,12 @@ Connections.QueueConnection = Services.RunService.Heartbeat:Connect(function()
         else
           warn("[Abysall Hub] Object processing abandoned after retries: " .. Object:GetFullName())
           ObjectRetryCounts[Object] = nil
+          ProcessedObjects[Object] = true
         end
+      else
+        warn("[Abysall Hub] Object processing failed: " .. tostring(Result))
+        ProcessedObjects[Object] = true
+        ObjectRetryCounts[Object] = nil
       end
     end
     ObjectQueueWorkers = math.max(0, ObjectQueueWorkers - 1)
