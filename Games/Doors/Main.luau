@@ -9978,6 +9978,7 @@ do
 			return
 		end
 		if not EnsureOverlay() then
+			DestroyOverlay()
 			return
 		end
 		PileHolder.Visible = Accumulation
@@ -10400,10 +10401,14 @@ do
 		local Duration = Settings.Time
 		if typeof(Duration) == "Instance" then
 			Bar.Visible = false
-			Item.DurationConn = Duration.Destroying:Once(function()
-				Item.DurationConn = nil
+			if Duration.Parent == nil then
 				Dismiss(Item)
-			end)
+			else
+				Item.DurationConn = Duration.Destroying:Once(function()
+					Item.DurationConn = nil
+					Dismiss(Item)
+				end)
+			end
 		else
 			local Seconds = tonumber(Duration) or 5
 			Services.TweenService:Create(Bar, TweenInfo.new(Seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 4) }):Play()
@@ -11691,26 +11696,34 @@ do
 		XmasUnloaded = true
 		XmasState.SoundToken += 1
 		XmasState.SoundsActive = false
+		local function CleanupStep(Callback)
+			local Success, Failure = pcall(Callback)
+			if not Success then
+				warn("[Abysall] Christmas cleanup failed: " .. tostring(Failure))
+			end
+		end
 		for _, Connection in ipairs(XmasConns) do
-			pcall(function()
+			CleanupStep(function()
 				Connection:Disconnect()
 			end)
 		end
 		table.clear(XmasConns)
 		if SoundConn then
-			SoundConn:Disconnect()
+			CleanupStep(function()
+				SoundConn:Disconnect()
+			end)
 			SoundConn = nil
 		end
-		WorldStop()
-		DestroyOverlay()
-		ApplyTheme()
-		DestroyPool()
-		DestroyNotifications()
-		HatStop()
-		FlurryStop()
-		TintStop()
+		CleanupStep(WorldStop)
+		CleanupStep(DestroyOverlay)
+		CleanupStep(ApplyTheme)
+		CleanupStep(DestroyPool)
+		CleanupStep(DestroyNotifications)
+		CleanupStep(HatStop)
+		CleanupStep(FlurryStop)
+		CleanupStep(TintStop)
 		for _, Entry in ipairs(Wrapped) do
-			pcall(function()
+			CleanupStep(function()
 				Entry.Object.SetValue = Entry.Own
 			end)
 		end
