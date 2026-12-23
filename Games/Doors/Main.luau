@@ -10438,6 +10438,9 @@ do
 		Token = 0,
 		RebuildToken = 0,
 		RoomConn = nil,
+		RoomsFolder = nil,
+		WorkspaceConn = nil,
+		WorkspaceRemovedConn = nil,
 		Originals = setmetatable({}, { __mode = "k" }),
 		Bulbs = {},
 		BlinkRunning = false,
@@ -11337,35 +11340,55 @@ do
 		end
 	end
 
-	local function WorldStart()
-		if World.Active then
-			return
-		end
-		local Rooms = workspace:FindFirstChild("CurrentRooms")
-		if not Rooms then
-			Functions.Notify({ Title = "Christmas-ify World unavailable.", Body = "No rooms were found in this place." })
-			return
-		end
-		World.Active = true
+	local function BindRooms(Rooms)
+		if Rooms == World.RoomsFolder then return end
 		World.Token += 1
-		World.Folder = Instance.new("Folder")
-		World.Folder.Name = RandomName()
-		World.Folder.Parent = workspace
+		table.clear(World.Queue)
+		if World.RoomConn then
+			World.RoomConn:Disconnect()
+			World.RoomConn = nil
+		end
+		World.RoomsFolder = Rooms
+		for Room, RS in pairs(World.Rooms) do
+			if not Rooms or Room.Parent ~= Rooms then CleanupRoom(Room, RS) end
+		end
+		if not Rooms then return end
 		World.RoomConn = Rooms.ChildAdded:Connect(function(Room)
-			if XmasUnloaded then
-				return
-			end
-			Enqueue(Room, 0.8)
+			if not XmasUnloaded and World.Active then Enqueue(Room, 0.8) end
 		end)
 		local List = Rooms:GetChildren()
 		table.sort(List, function(A, B)
 			return (tonumber(A.Name) or 0) > (tonumber(B.Name) or 0)
 		end)
-		for _, Room in ipairs(List) do
-			Enqueue(Room, 0)
-		end
+		for _, Room in ipairs(List) do Enqueue(Room, 0) end
 	end
 
+	local function WorldStart()
+		if not World.Active then
+			World.Active = true
+			World.Token += 1
+		end
+		if not World.Folder or not World.Folder.Parent then
+			World.Folder = Instance.new("Folder")
+			World.Folder.Name = RandomName()
+			World.Folder.Parent = workspace
+		end
+		if not World.WorkspaceConn then
+			World.WorkspaceConn = workspace.ChildAdded:Connect(function(Child)
+				if Child.Name == "CurrentRooms" and Child:IsA("Folder") then
+					BindRooms(Child)
+				end
+			end)
+			World.WorkspaceRemovedConn = workspace.ChildRemoved:Connect(function(Child)
+				if Child == World.RoomsFolder then
+					BindRooms(workspace:FindFirstChild("CurrentRooms"))
+				elseif Child == World.Folder then
+					World.Folder = nil
+				end
+			end)
+		end
+		BindRooms(workspace:FindFirstChild("CurrentRooms"))
+	end
 	local function WorldStop()
 		World.Token += 1
 		World.RebuildToken += 1
@@ -11374,6 +11397,15 @@ do
 			World.RoomConn:Disconnect()
 			World.RoomConn = nil
 		end
+		if World.WorkspaceConn then
+			World.WorkspaceConn:Disconnect()
+			World.WorkspaceConn = nil
+		end
+		if World.WorkspaceRemovedConn then
+			World.WorkspaceRemovedConn:Disconnect()
+			World.WorkspaceRemovedConn = nil
+		end
+		World.RoomsFolder = nil
 		for _, RS in pairs(World.Rooms) do
 			RS.Version += 1
 			if RS.DestroyConn then
