@@ -10441,10 +10441,19 @@ do
 		"padlock", "terminal", "switch", "portal", "teleport", "spawn", "camera", "rush", "ambush", "screech",
 		"valve", "colorcode", "colourcode", "clue", "puzzle", "dial", "meter", "gauge", "pipe", "faucet",
 		"fusebox", "battery", "socket", "wire", "control", "console", "display", "indicator", "switchboard",
+		"valve", "colorcode", "colourcode", "clue", "puzzle", "dial", "meter", "gauge", "pipe", "faucet",
+		"fusebox", "battery", "socket", "wire", "control", "console", "display", "indicator", "switchboard",
 	}
-
 	local function IsCritical(Inst)
 		local Lower = Inst.Name:lower()
+		for Attribute in pairs(Inst:GetAttributes()) do
+			local Key = tostring(Attribute):lower()
+			if Key:find("critical", 1, true) or Key:find("functional", 1, true) or Key:find("puzzle", 1, true) then return true end
+		end
+		for _, Tag in ipairs(Services.CollectionService:GetTags(Inst)) do
+			local LowerTag = Tag:lower()
+			if LowerTag:find("critical", 1, true) or LowerTag:find("functional", 1, true) or LowerTag:find("puzzle", 1, true) then return true end
+		end
 		for Attribute in pairs(Inst:GetAttributes()) do
 			local Key = tostring(Attribute):lower()
 			if Key:find("critical", 1, true) or Key:find("functional", 1, true) or Key:find("puzzle", 1, true) then
@@ -11389,6 +11398,10 @@ do
 					BindRooms(workspace:FindFirstChild("CurrentRooms"))
 				elseif Child == World.Folder then
 					World.Folder = nil
+					if World.Active and not XmasUnloaded then
+						BindRooms(nil)
+						WorldStart()
+					end
 				end
 			end)
 		end
@@ -11729,7 +11742,7 @@ do
 		end,
 	})
 
-	for _, Name in ipairs({ "XmasMaster", "XmasTheme", "XmasPixelFont", "XmasSnowfall", "XmasSounds", "XmasWorld", "XmasHat", "XmasWorldSnow", "XmasWorldTint" }) do
+	for _, Name in ipairs({ "XmasMaster", "XmasTheme", "XmasPixelFont", "XmasRetroNotify", "XmasSnowfall", "XmasSounds", "XmasWorld", "XmasHat", "XmasWorldSnow", "XmasWorldTint" }) do
 		Toggles[Name]:OnChanged(Refresh)
 	end
 	for _, Name in ipairs({ "XmasSnowAccum", "XmasDecorations", "XmasWorldRecolor" }) do
