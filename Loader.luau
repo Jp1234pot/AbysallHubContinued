@@ -6,7 +6,7 @@ local GameList = {
   [2440500124] = "Doors"
 }
 
-local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/9eb228014be6d998bd93c0b11565b75d7167fa98/"
+local BaseUrl = "https://raw.githubusercontent.com/Jp1234pot/AbysallHubContinued/c1de568975502004e2e7afb8b0a6b1fce09cc066/"
 local function LoadRemote(URL, ...)
   local Success, Source = pcall(game.HttpGet, game, URL)
   assert(Success and type(Source) == "string", tostring(Source))
