@@ -4597,6 +4597,7 @@ Groupboxes.Stairwell_Experimental:AddSlider("DroppedItemsInterval", {
 	Tooltip = "How often dropped items are brought."
 })
 
+do
 local IntervalWorkers = {
 	Normal = { Generation = 0, Active = false },
 	Halloween = { Generation = 0, Active = false }
@@ -4678,6 +4679,10 @@ local function StartIntervalWorker(Mode, Toggle, Slider, Enabled)
 	task.spawn(RunIntervalWorker, Mode, Toggle, Slider, Generation)
 end
 
+Functions.StartIntervalWorker = StartIntervalWorker
+Functions.InvalidateIntervalWorker = InvalidateIntervalWorker
+Functions.InvalidateAllIntervalWorkers = InvalidateAllIntervalWorkers
+
 Toggles.EnableDroppedItemsInterval:OnChanged(function(Value)
 	local Enabled = Value == nil and Toggles.EnableDroppedItemsInterval.Value or Value
 	if Enabled then
@@ -4686,6 +4691,8 @@ Toggles.EnableDroppedItemsInterval:OnChanged(function(Value)
 		InvalidateIntervalWorker("Normal")
 	end
 end)
+
+end
 
 Groupboxes.Stairwell_Experimental:AddDivider()
 
@@ -4942,9 +4949,9 @@ Groupboxes.Halloween_Misc:AddSlider("DroppedItemsIntervalHalloween", {
 Toggles.EnableDroppedItemsIntervalHalloween:OnChanged(function(Value)
 	local Enabled = Value == nil and Toggles.EnableDroppedItemsIntervalHalloween.Value or Value
 	if Enabled then
-		StartIntervalWorker("Halloween", Toggles.EnableDroppedItemsIntervalHalloween, Options.DroppedItemsIntervalHalloween, true)
+		Functions.StartIntervalWorker("Halloween", Toggles.EnableDroppedItemsIntervalHalloween, Options.DroppedItemsIntervalHalloween, true)
 	else
-		InvalidateIntervalWorker("Halloween")
+		Functions.InvalidateIntervalWorker("Halloween")
 	end
 end)
 
@@ -9236,7 +9243,7 @@ Library:OnUnload(function()
 	PromptQueueHead, PromptQueueTail = 1, 0
 	table.clear(PromptsToFire)
 	table.clear(PromptCooldown)
-	SafeUnloadStep(InvalidateAllIntervalWorkers)
+	SafeUnloadStep(Functions.InvalidateAllIntervalWorkers)
 	DamSeekGeneration += 1
 	SkipSeekMinesGeneration += 1
 	if DamSeekCutsceneConnection then
