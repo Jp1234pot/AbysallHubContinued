@@ -197,6 +197,59 @@ for _, Array in Objects do
   table.insert(ObjectArrays, Array)
 end
 
+local ObjectLifecycleConnections = setmetatable({}, { __mode = "k" })
+
+local function IsObjectTracked(Object)
+  for _, Array in ipairs(ObjectArrays) do
+    if table.find(Array, Object) then
+      if Array == Objects.JumpscareModules then
+        if FloorReplicated and Object:IsDescendantOf(FloorReplicated) then return true end
+      elseif Array == Objects.Prompts then
+        if Object:IsDescendantOf(Services.Workspace)
+          or Globals.PromptContainer and Object:IsDescendantOf(Globals.PromptContainer)
+        then return true end
+      elseif Object:IsDescendantOf(Services.Workspace) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function UntrackObject(Object)
+  for _, Array in ipairs(ObjectArrays) do
+    for Index = #Array, 1, -1 do
+      if Array[Index] == Object then table.remove(Array, Index) end
+    end
+  end
+  LastESPColor[Object] = nil
+  local ESPConnection = ESPConnections[Object]
+  if ESPConnection then
+    ESPConnection:Disconnect()
+    ESPConnections[Object] = nil
+    local Position = table.find(Connections, ESPConnection)
+    if Position then table.remove(Connections, Position) end
+  end
+  local Lifecycle = ObjectLifecycleConnections[Object]
+  ObjectLifecycleConnections[Object] = nil
+  if Lifecycle then
+    for _, Connection in ipairs(Lifecycle) do Connection:Disconnect() end
+  end
+end
+
+local function TrackObject(Array, Object)
+  table.insert(Array, Object)
+  if typeof(Object) ~= "Instance" or ObjectLifecycleConnections[Object] then return end
+  local Lifecycle = {}
+  ObjectLifecycleConnections[Object] = Lifecycle
+  Lifecycle[1] = Object.Destroying:Connect(function()
+    UntrackObject(Object)
+  end)
+  Lifecycle[2] = Object.AncestryChanged:Connect(function()
+    if not IsObjectTracked(Object) then UntrackObject(Object) end
+  end)
+end
+
 Globals.IncompatibleMessage = "Your executor doesn't support this feature."
 
 Functions.CheckCompatability = function(Array)
@@ -6438,7 +6491,7 @@ Connections.RoomsHandler = CurrentRooms.ChildAdded:Connect(function(Room)
 			NewBeam.Attachment0 = A0
 			NewBeam.Attachment1 = A1
 
-			table.insert(Objects.EyestalkHighlights, NewBeam)
+			TrackObject(Objects.EyestalkHighlights, NewBeam)
 		end
 
 		Room:WaitForChild("RoomEntrance", 9e9)
@@ -7585,7 +7638,7 @@ Functions.HandleObject = function(Object)
 			task.wait(0.5)
 			if IsCurrentObjectWork() and Object.Parent then
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Door Key", Color = Options.ObjectiveESPColor.Value }, true) end
-				table.insert(Objects.Objectives, Object)
+				TrackObject(Objects.Objectives, Object)
 			end
 		end)
 	elseif Name == "ElectricalKeyObtain" then
@@ -7593,7 +7646,7 @@ Functions.HandleObject = function(Object)
 			task.wait(0.5)
 			if IsCurrentObjectWork() and Object.Parent then
 				if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Electrical Key", Color = Options.ObjectiveESPColor.Value }, true) end
-				table.insert(Objects.Objectives, Object)
+				TrackObject(Objects.Objectives, Object)
 			end
 		end)
 	elseif Name == "TimerLever" then
@@ -7608,39 +7661,39 @@ Functions.HandleObject = function(Object)
 					Functions.RemoveESP(Object)
 					Functions.BlacklistESP(Object)
 				end)
-				table.insert(Objects.Objectives, Object)
+				TrackObject(Objects.Objectives, Object)
 			end
 		end)
 	elseif Name == "DepotHalloween" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Candy Magic", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "StairwellLockpickDoor" then
 		if Toggles.MiscESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Garage Door", Color = Options.MiscESPColor.Value }, true) end
-		table.insert(Objects.Misc, Object)
+		TrackObject(Objects.Misc, Object)
 	elseif Name == "Mirror" then
 		if Toggles.MiscESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Mirror", Color = Options.MiscESPColor.Value }, true) end
-		table.insert(Objects.Misc, Object)
+		TrackObject(Objects.Misc, Object)
 	elseif Name == "StairwellFireAlarm" then
 		if Toggles.MiscESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Fire Alarm", Color = Options.MiscESPColor.Value }, true) end
-		table.insert(Objects.Misc, Object)
+		TrackObject(Objects.Misc, Object)
 	elseif Name == "ShoppingCart" then
 		if Toggles.MiscESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Shopping Cart", Color = Options.MiscESPColor.Value }, true) end
-		table.insert(Objects.Misc, Object)
+		TrackObject(Objects.Misc, Object)
 	elseif Name == "StairwellScrapper" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Scrapper", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "ArchivesPackageDeposit" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Package Deposit", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "Cellar" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Cellar", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "ArchivesFihTank" then
 		if Toggles.MiscESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Fih Tank", Color = Options.MiscESPColor.Value }, true) end
-		table.insert(Objects.Misc, Object)
+		TrackObject(Objects.Misc, Object)
 	elseif Name == "LiveHintBook" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Hint Book", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "LiveBreakerPolePickup" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Fuse Breaker", Color = Options.ObjectiveESPColor.Value }, true) end
 		for _, Child in Object:GetChildren() do
@@ -7648,10 +7701,10 @@ Functions.HandleObject = function(Object)
 				Child:Destroy()
 			end
 		end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "LibraryHintPaper" or Name == "PickupItem" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Hint Paper", Color = Options.ObjectiveESPColor.Value }, true) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "MinesAnchor" then
 		local Sign = WaitForObjectChild(Object, "Sign")
 		local SignLabel = Sign and Sign:FindFirstChild("TextLabel")
@@ -7660,7 +7713,7 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end)
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "WaterPump" then
 		local Wheel = WaitForObjectChild(Object, "Wheel")
 		if not Wheel then return false end
@@ -7671,13 +7724,13 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Wheel)
 			Functions.BlacklistESP(Wheel)
 		end)
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "CringlePresent" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Present", Color = Options.ObjectiveESPColor.Value }, true) end
 		local ToolProp = WaitForObjectChild(Object, "ToolProp")
 		local Highlight = ToolProp and ToolProp:FindFirstChild("Highlight")
 		if Highlight then Highlight:Destroy() end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "LeverForGate" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Lever", Color = Options.ObjectiveESPColor.Value }, true) end
 		local Main = WaitForObjectChild(Object, "Main")
@@ -7686,7 +7739,7 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "VineGuillotine" then
 		local Lever = Object:FindFirstChild("Lever")
 		if Toggles.ObjectiveESPToggle.Value and Lever then Functions.AddESP({ Object = Lever, Text = "Vine Lever", Color = Options.ObjectiveESPColor.Value }, true) end
@@ -7695,10 +7748,10 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "MandrakeLive" then
 		if Toggles.ObjectiveESPToggle.Value and Options.EntityESPOptions.Value["Mandrake Hole"] then Functions.AddESP({ Object = Object.Hole, Text = "Mandrake Hole", Color = Options.EntityESPColor.Value }, true) end
-		table.insert(Objects.Entities, Object.Hole)
+		TrackObject(Objects.Entities, Object.Hole)
 	elseif Name == "MinesGenerator" then
 		task.spawn(function()
 			task.wait(0.75)
@@ -7710,7 +7763,7 @@ Functions.HandleObject = function(Object)
 					Functions.RemoveESP(Object)
 					Functions.BlacklistESP(Object)
 				end)
-				table.insert(Objects.Objectives, Object)
+				TrackObject(Objects.Objectives, Object)
 			end
 		end)
 	elseif Name == "FuseObtain" then
@@ -7721,7 +7774,7 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "MinesGateButton" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Button", Color = Options.ObjectiveESPColor.Value }, true) end
 		local MinesGate = Object.Parent and WaitForObjectChild(Object.Parent, "MinesGate")
@@ -7731,7 +7784,7 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "GardenGateButton" then
 		if Toggles.ObjectiveESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gate Button", Color = Options.ObjectiveESPColor.Value }, true) end
 		local GardenGate = Object.Parent and WaitForObjectChild(Object.Parent, "GardenGate")
@@ -7741,10 +7794,10 @@ Functions.HandleObject = function(Object)
 			Functions.RemoveESP(Object)
 			Functions.BlacklistESP(Object)
 		end) end
-		table.insert(Objects.Objectives, Object)
+		TrackObject(Objects.Objectives, Object)
 	elseif Name == "Ladder" then
 		if Toggles.LadderESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Ladder", Color = Options.LadderESPColor.Value }, true) end
-		table.insert(Objects.Ladders, Object)
+		TrackObject(Objects.Ladders, Object)
 	elseif Name == "Door" and Object.Parent and tonumber(Object.Parent.Name) then
 		local DoorParts = {}
 		for _, Child in Object:GetChildren() do
@@ -7771,7 +7824,7 @@ Functions.HandleObject = function(Object)
 				local W = Instance.new("WeldConstraint", HP)
 				W.Part0 = HP W.Part1 = DoorPart W.Enabled = true
 			end
-			table.insert(Objects.Doors, HighlightModel)
+			TrackObject(Objects.Doors, HighlightModel)
 			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HighlightModel, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		else
 			local Root = WaitForObjectChild(Object, "Door")
@@ -7787,7 +7840,7 @@ Functions.HandleObject = function(Object)
 			local W = Instance.new("WeldConstraint", HP)
 			W.Part0 = HP W.Part1 = Root W.Enabled = true
 			Instance.new("Humanoid", Object).Name = "HighlightHumanoid"
-			table.insert(Objects.Doors, HP)
+			TrackObject(Objects.Doors, HP)
 			if Toggles.DoorESPToggle.Value then ApplyDoorEsp(HP, Object, Floor, Options.DoorESPColor.Value, Functions.AddESP, Functions.RemoveESP) end
 		end
 
@@ -7859,7 +7912,7 @@ Functions.HandleObject = function(Object)
 			local A1 = Instance.new("Attachment", PrevNode2)
 			Beam.Attachment0 = A0
 			Beam.Attachment1 = A1
-			table.insert(Objects.SeekHighlights, Beam)
+			TrackObject(Objects.SeekHighlights, Beam)
 			Light:Destroy()
 		end
 
@@ -7873,7 +7926,7 @@ Functions.HandleObject = function(Object)
 		end)
 
 		table.insert(Connections, PLConn)
-		table.insert(Objects.PathLights, Object)
+		TrackObject(Objects.PathLights, Object)
 		Object.Destroying:Once(function() PLConn:Disconnect() end)
 	elseif Name == "SeekMovingNewClone" then
 		local Connection = Object.Destroying:Connect(function()
@@ -7895,7 +7948,7 @@ Functions.HandleObject = function(Object)
 				NewBridge.Color = Color3.fromRGB(0, 255, 255)
 				NewBridge.Transparency = Toggles.BypassSeekObstructions.Value and 0 or 1
 				NewBridge.Material = Enum.Material.ForceField
-				table.insert(Objects.SeekBridges, NewBridge)
+				TrackObject(Objects.SeekBridges, NewBridge)
 			end
 			task.wait()
 			if not IsCurrentObjectWork() then break end
@@ -7950,7 +8003,7 @@ Functions.HandleObject = function(Object)
 				local NextNode = GetClosestNode(Node)
 				if NextNode then
 					Node:SetAttribute("Turn", GetDirection(Node, NextNode))
-					table.insert(Objects.SeekNodes, Node)
+					TrackObject(Objects.SeekNodes, Node)
 				end
 			end
 			task.wait()
@@ -7959,18 +8012,18 @@ Functions.HandleObject = function(Object)
 	elseif Name == "EyestalkEndCutscene" then
 		Object.Name = "_EyestalkEndCutscene"
 	elseif Name == "DuckBoard" then
-		table.insert(Objects.SeekDuckBoards, Object)
+		TrackObject(Objects.SeekDuckBoards, Object)
 	elseif HidingSpotLabels[Name] or string.find(string.lower(Name), "hidingspot") then
 		local Label = HidingSpotLabels[Name] or (string.find(string.lower(Name), "hidingspot") and "Hiding Spot" or nil)
 		if Label and Toggles.HidingSpotESPToggle.Value then Functions.AddESP({ Object = Object, Text = Label, Color = Options.HidingSpotESPColor.Value }, true) end
 		Functions.HandleHidingTransparency(Object)
-		table.insert(Objects.HidingSpots, Object)
+		TrackObject(Objects.HidingSpots, Object)
 	elseif Object:FindFirstChild("HidingPrompt") or Object:FindFirstChild("HidePrompt") then
 		Functions.HandleHidingTransparency(Object)
-		table.insert(Objects.HidingSpots, Object)
+		TrackObject(Objects.HidingSpots, Object)
 	elseif Name == "Lava" then
 		if Toggles.BypassKillbricks.Value then Object.CanTouch = false end
-		table.insert(Objects.Obstructions, Object)
+		TrackObject(Objects.Obstructions, Object)
 	elseif Name == "ScaryWall" then
 		for _, Part in Object:GetDescendants() do
 			if Part:IsA("BasePart") then
@@ -7992,25 +8045,25 @@ Functions.HandleObject = function(Object)
                 table.insert(Connections, Connection2)
             end
 		end
-		table.insert(Objects.Obstructions, Object)
+		TrackObject(Objects.Obstructions, Object)
 	elseif Name == "ChestBox" or Name == "ChestBoxLocked" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = Object:GetAttribute("Locked") and "Locked Chest" or "Chest", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif Name == "Toolbox" or Name == "Toolbox_Locked" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = Object:GetAttribute("Locked") and "Locked Toolbox" or "Toolbox", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif Name == "Chest_Vine" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Vine Chest", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif Name == "Toolshed_Small" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Toolshed", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif Name == "Locker_Small_Locked" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Locked Item Locker", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif Name == "MouseHole" then
 		if Toggles.ChestESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Mouse", Color = Options.ChestESPColor.Value }, true) end
-		table.insert(Objects.Chests, Object)
+		TrackObject(Objects.Chests, Object)
 	elseif ItemNames[Name] and Object:FindFirstChild("ModulePrompt") then
 		if Toggles.ItemESPToggle.Value then Functions.AddESP({ Object = Object, Text = ItemNames[Name], Color = Options.ItemESPColor.Value }, Object:GetAttribute("ParentRoom") ~= nil) end
 		if Name == "LotusHolder" or Name == "LotusPetalPickup" then
@@ -8029,23 +8082,23 @@ Functions.HandleObject = function(Object)
 			end
 		end
 
-		table.insert(Objects.Items, Object)
+		TrackObject(Objects.Items, Object)
 	elseif Name == "Green_Herb" then
 		if Toggles.ItemESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Green Herb", Color = Options.ItemESPColor.Value }, true) end
-		table.insert(Objects.Items, Object)
+		TrackObject(Objects.Items, Object)
 	elseif Name == "GoldPile" and Object:GetAttribute("GoldValue") then
 		if Toggles.CurrencyESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Gold Pile [" .. Object:GetAttribute("GoldValue") .. "]", Color = Options.CurrencyESPColor.Value }, true) end
-		table.insert(Objects.Currency, Object)
+		TrackObject(Objects.Currency, Object)
 	elseif Name == "StardustPickup" then
 		if Toggles.CurrencyESPToggle.Value then Functions.AddESP({ Object = Object, Text = "Stardust Pile", Color = Options.CurrencyESPColor.Value }, true) end
-		table.insert(Objects.Currency, Object)
+		TrackObject(Objects.Currency, Object)
 	elseif Name == "GiggleCeiling" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Giggle"] then Functions.AddESP({ Object = Object, Text = "Giggle", Color = Options.EntityESPColor.Value }, true) end
 		if Toggles.BypassGiggle.Value then
 			local Hitbox = WaitForObjectChild(Object, "Hitbox")
 			if Hitbox then Hitbox.CanTouch = false end
 		end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "GloomPile" then
 		if Toggles.BypassGloombatEggs.Value then
 			for _, Part in Object:GetDescendants() do
@@ -8062,7 +8115,7 @@ Functions.HandleObject = function(Object)
 		end
 
 		table.insert(Connections, Connection)
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "TriggerEventCollision" and Functions.CheckCompatability({"firetouchinterest"}) then
 		if (Floor == "Fools" or Floor == "OldHotel") and Toggles.RemoveSeekTrigger.Value then
 			task.spawn(function()
@@ -8080,7 +8133,7 @@ Functions.HandleObject = function(Object)
 				end
 			end)
 		end
-		table.insert(Objects.EventTriggers, Object)
+		TrackObject(Objects.EventTriggers, Object)
 	elseif Name == "DoorFake" or Name == "FakeDoor" then
 		if Object.Parent and Object:FindFirstChild("Hidden") then
 			if Toggles.BypassDupe.Value then
@@ -8092,14 +8145,14 @@ Functions.HandleObject = function(Object)
 			if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Dupe"] then
 				Functions.AddESP({ Object = Object, Text = "Dupe", Color = Options.EntityESPColor.Value }, true)
 			end
-			table.insert(Objects.Entities, Object)
+			TrackObject(Objects.Entities, Object)
 		end
 	elseif Name == "SideroomSpace" then
 		if Toggles.BypassVacuum.Value then
 			local Collision = WaitForObjectChild(Object, "Collision")
 			if Collision then Collision.CanCollide = true Collision.CanTouch = false end
 		end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "Snare" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Snare"] then Functions.AddESP({ Object = Object, Text = "Snare", Color = Options.EntityESPColor.Value }, true) end
 		for _, Part in Object:GetDescendants() do
@@ -8109,7 +8162,7 @@ Functions.HandleObject = function(Object)
 			if Part:IsA("BasePart") then Part.CanTouch = not Toggles.BypassSnare.Value end
 		end)
 		table.insert(Connections, Connection)
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 
 		local SnareModel = Object:FindFirstChild("Snare")
 		if SnareModel then
@@ -8126,7 +8179,7 @@ Functions.HandleObject = function(Object)
 		for _, Part in Object:GetDescendants() do
 			if Part:IsA("BasePart") then
 				Part.CanTouch = not Toggles.BypassSeekObstructions.Value
-				table.insert(Objects.SeekObstructions, Part)
+				TrackObject(Objects.SeekObstructions, Part)
 			end
 		end
 	elseif Name == "SeekFloodline" then
@@ -8137,7 +8190,7 @@ Functions.HandleObject = function(Object)
 			end
 		end)
 		Object.Destroying:Once(function() FloodConn:Disconnect() end)
-		table.insert(Objects.SeekObstructions, Object)
+		TrackObject(Objects.SeekObstructions, Object)
 	elseif Object:GetAttribute("RawName") and Object:GetAttribute("RawName"):find("Halt") or Object:GetAttribute("Shade") == true then
 		if Toggles.NotifyEntities.Value and Options.EntityList.Value["Halt"] then
 			Functions.Notify({ Title = "Entity 'Halt' will spawn in the next room.", Image = EntityIcons["Halt"] })
@@ -8156,7 +8209,7 @@ Functions.HandleObject = function(Object)
 		table.insert(Connections, HaltLogConn)
 	elseif Name == "BananaPeel" then
 		if Toggles.BypassBanana.Value then Object.CanTouch = false end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "JeffTheKiller" then
 		if Toggles.BypassJeff.Value then
 			for _, Part in Object:GetDescendants() do
@@ -8167,17 +8220,17 @@ Functions.HandleObject = function(Object)
 		end
 	elseif Name == "GrumbleRig" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Grumble"] then Functions.AddESP({ Object = Object, Text = "Grumble", Color = Options.EntityESPColor.Value }, true) end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "LiveEntityBramble" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Bramble"] then Functions.AddESP({ Object = Object, Text = "Bramble", Color = Options.EntityESPColor.Value }, true) end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "Groundskeeper" then
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Groundskeeper"] then Functions.AddESP({ Object = Object, Text = "Groundskeeper", Color = Options.EntityESPColor.Value }, true) end
 		if Toggles.NotifyEntities.Value and Options.EntityList.Value["Groundskeeper"] then
 			local ED = Entities["Groundskeeper"]
 			Functions.Notify({ Title = ED.NotifyMessage.Title, Body = ED.NotifyMessage.Body, Image = EntityIcons["Groundskeeper"] })
 		end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 	elseif Name == "Figure" or Name == "FigureRig" or Name == "FigureRagdoll" then
 		for _, Part in Object:GetDescendants() do
 			if Part:IsA("BasePart") then
@@ -8185,7 +8238,7 @@ Functions.HandleObject = function(Object)
 			end
 		end
 		if Toggles.EntityESPToggle.Value and Options.EntityESPOptions.Value["Figure"] then Functions.AddESP({ Object = Object, Text = "Figure", Color = Options.EntityESPColor.Value }, true) end
-		table.insert(Objects.Entities, Object)
+		TrackObject(Objects.Entities, Object)
 		if Toggles.RemoveFigure.Value and Functions.CheckCompatability({"isnetworkowner"}) then
 			if Floor == "Mines" then
 				for _, Part in Object:GetDescendants() do
@@ -8222,7 +8275,7 @@ Functions.HandleObject = function(Object)
 		if ToggleMap[Name] and Toggles[ToggleMap[Name]].Value then
 			Object:PivotTo(CFrame.new(-10000, -10000, -10000))
 		end
-		table.insert(Objects.Obstructions, Object)
+		TrackObject(Objects.Obstructions, Object)
 	elseif Name == "ElevatorBreaker" then
 		if Toggles.AutoBreakerBox.Value and not Globals.BreakerBoxNotified then
 			Functions.Notify({ Title = "Interact with the breaker box.", Body = "It will be automatically solved." })
@@ -8313,7 +8366,7 @@ Functions.HandleObject = function(Object)
 						Object:GetPropertyChangedSignal("ActionText"):Once(function() CleanupFake(true) end)
 						Object.Destroying:Once(function() CleanupFake(false) end)
 						table.insert(Connections, FPEnabledConn)
-						table.insert(Objects.Prompts, FakePrompt)
+						TrackObject(Objects.Prompts, FakePrompt)
 						FakePrompt.Enabled = false
 						task.wait()
 						if FakePrompt.Parent and Object.Parent then FakePrompt.Enabled = Object.Enabled end
@@ -8321,7 +8374,7 @@ Functions.HandleObject = function(Object)
 				end
 			end
 		end
-		table.insert(Objects.Prompts, Object)
+		TrackObject(Objects.Prompts, Object)
 	elseif Name == "Padlock" then
 		local PadlockConn = Services.RunService.Heartbeat:Connect(function()
 			if Unloading then return end
@@ -9020,7 +9073,7 @@ Connections.FloorReplicatedHandler = FloorReplicated.DescendantAdded:Connect(fun
 	then
 		Object:SetAttribute("OriginalName", Object.Name)
 		if Toggles.DisableEntityJumpscares.Value then Object.Name = Object.Name .. "_Disabled" end
-		table.insert(Objects.JumpscareModules, Object)
+		TrackObject(Objects.JumpscareModules, Object)
 	end
 end)
 
@@ -9125,7 +9178,7 @@ local function HandleEntitySpawnUnsafe(Entity)
 				Functions.AddESP({ Object = Model, Text = Alias, Color = Options.EntityESPColor.Value })
 			end
 		end
-		table.insert(Objects.Entities, Model)
+		TrackObject(Objects.Entities, Model)
 	end
 
 	if RusherAliases[EntityData.Alias] then
@@ -9173,65 +9226,6 @@ Connections.EntityDescendantHandler = Services.Workspace.DescendantAdded:Connect
 			HandleEntitySpawn(Descendant)
 		end)
 	end
-end)
-
-
-end
-
-do
-local LastClean = os.clock()
-local CleanArrayIndex = 0
-local RemovedConnections = {}
-Connections.Cleaner = Services.RunService.Heartbeat:Connect(function()
-  local Now = os.clock()
-  if Now - LastClean < 1/40 then return end
-  LastClean = Now
-  CleanArrayIndex += 1
-  local Array = ObjectArrays[CleanArrayIndex]
-  local WriteIndex = 0
-  local ArrayLength = #Array
-  for ReadIndex = 1, ArrayLength do
-    local Object = Array[ReadIndex]
-    local Valid = Object and (
-      Array == Objects.JumpscareModules and FloorReplicated and Object:IsDescendantOf(FloorReplicated)
-      or Array == Objects.Prompts and (
-        Object:IsDescendantOf(Services.Workspace)
-        or Globals.PromptContainer and Object:IsDescendantOf(Globals.PromptContainer)
-      )
-      or Array ~= Objects.JumpscareModules and Array ~= Objects.Prompts and Object:IsDescendantOf(Services.Workspace)
-    )
-    if Valid then
-      WriteIndex += 1
-      Array[WriteIndex] = Object
-    else
-      if Object then LastESPColor[Object] = nil end
-      local Conn = Object and ESPConnections[Object]
-      if Conn then
-        Conn:Disconnect()
-        ESPConnections[Object] = nil
-        RemovedConnections[Conn] = true
-      end
-    end
-  end
-  for ClearIndex = ArrayLength, WriteIndex + 1, -1 do
-    Array[ClearIndex] = nil
-  end
-  if CleanArrayIndex >= #ObjectArrays then
-    local ConnectionWriteIndex = 0
-    local ConnectionCount = #Connections
-    for ReadIndex = 1, ConnectionCount do
-      local Connection = Connections[ReadIndex]
-      if not RemovedConnections[Connection] then
-        ConnectionWriteIndex += 1
-        Connections[ConnectionWriteIndex] = Connection
-      end
-    end
-    for ClearIndex = ConnectionCount, ConnectionWriteIndex + 1, -1 do
-      Connections[ClearIndex] = nil
-    end
-    table.clear(RemovedConnections)
-    CleanArrayIndex = 0
-  end
 end)
 
 
