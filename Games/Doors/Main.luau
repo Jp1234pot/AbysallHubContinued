@@ -8404,7 +8404,7 @@ Globals.ObjectQueue = {}
 local ObjectQueueHead = 1
 local ObjectQueueTail = 0
 local ObjectQueueWorkers = 0
-local ObjectQueueWorkerLimit = 4
+local ObjectQueueWorkerLimit = 2
 local QueuedObjects = setmetatable({}, { __mode = "k" })
 local ProcessedObjects = setmetatable({}, { __mode = "k" })
 local ObjectRetryCounts = setmetatable({}, { __mode = "k" })
@@ -8431,19 +8431,17 @@ local AllowedInstances = {
 }
 
 local function IsQueueObjectEligible(Object)
-	if typeof(Object) ~= "Instance" or not Object:IsDescendantOf(Services.Workspace) then
-		return false
-	end
-	if TimeShowerClone and Object:IsDescendantOf(TimeShowerClone) then
-		return false
-	end
-
-	local IsHidingSpot = typeof(Object.Name) == "string" and string.find(string.lower(Object.Name), "hidingspot")
-	return AllowedInstances[Object.Name] == true
-		or IsHidingSpot ~= nil
+	if typeof(Object) ~= "Instance" or not Object.Parent then return false end
+	local Name = Object.Name
+	local Eligible = AllowedInstances[Name] == true
 		or Object.ClassName == "ProximityPrompt"
 		or Object.Parent == CurrentRooms
-		or ItemNames[Object.Name] ~= nil
+		or ItemNames[Name] ~= nil
+	if not Eligible then
+		Eligible = string.find(string.lower(Name), "hidingspot") ~= nil
+	end
+	if not Eligible or not Object:IsDescendantOf(Services.Workspace) then return false end
+	return not (TimeShowerClone and Object:IsDescendantOf(TimeShowerClone))
 end
 
 local function EnqueueObject(Object)
