@@ -248,6 +248,7 @@ local function TrackObject(Array, Object)
   Lifecycle[2] = Object.AncestryChanged:Connect(function()
     if not IsObjectTracked(Object) then UntrackObject(Object) end
   end)
+  if not IsObjectTracked(Object) then UntrackObject(Object) end
 end
 
 Globals.IncompatibleMessage = "Your executor doesn't support this feature."
