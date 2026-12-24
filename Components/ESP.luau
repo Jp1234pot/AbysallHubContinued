@@ -23,6 +23,8 @@ local Library = {
 	ElementsEnabled = {},
 	TransparencyEnabled = {},
 	Highlights = {},
+	HighlightPool = {},
+	HighlightPoolLimit = 32,
 	Labels = {},
 	Frames = {},
 	Lines = {},
@@ -121,12 +123,64 @@ local function PlayTween(Instance_, Props)
 	MakeTween(Instance_, Props):Play()
 end
 
-local function DestroyObjectData(Object)
-	local Highlight = Library.Highlights[Object]
-	if Highlight then
-		Highlight:Destroy()
-		Library.Highlights[Object] = nil
+local HighlightTweens = setmetatable({}, { __mode = "k" })
+
+local function PlayHighlightTween(Highlight, Props)
+	local Tween = MakeTween(Highlight, Props)
+	local Tweens = HighlightTweens[Highlight] or {}
+	HighlightTweens[Highlight] = Tweens
+	table.insert(Tweens, Tween)
+	Tween.Completed:Once(function()
+		local Active = HighlightTweens[Highlight]
+		if not Active then return end
+		local Position = table.find(Active, Tween)
+		if Position then table.remove(Active, Position) end
+		if #Active == 0 then HighlightTweens[Highlight] = nil end
+	end)
+	Tween:Play()
+end
+
+local function CancelHighlightTweens(Highlight)
+	local Tweens = HighlightTweens[Highlight]
+	if not Tweens then return end
+	HighlightTweens[Highlight] = nil
+	for _, Tween in ipairs(Tweens) do Tween:Cancel() end
+end
+
+local function AcquireHighlight(Object)
+	local Highlight = table.remove(Library.HighlightPool)
+	if not Highlight then
+		Highlight = Instance.new("Highlight")
+		Highlight.Name = Library:GenerateRandomString()
+		Highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		Highlight.Parent = HighlightsFolder
 	end
+	Highlight.FillTransparency = 1
+	Highlight.OutlineTransparency = 1
+	Highlight.Adornee = Object
+	Highlight.Enabled = true
+	Library.Highlights[Object] = Highlight
+	return Highlight
+end
+
+local function ReleaseHighlight(Object)
+	local Highlight = Library.Highlights[Object]
+	if not Highlight then return end
+	Library.Highlights[Object] = nil
+	CancelHighlightTweens(Highlight)
+	Highlight.Adornee = nil
+	Highlight.Enabled = false
+	Highlight.FillTransparency = 1
+	Highlight.OutlineTransparency = 1
+	if not Library.Unloaded and #Library.HighlightPool < Library.HighlightPoolLimit then
+		table.insert(Library.HighlightPool, Highlight)
+	else
+		Highlight:Destroy()
+	end
+end
+
+local function DestroyObjectData(Object)
+	ReleaseHighlight(Object)
 
 	local Frame = Library.Frames[Object]
 	if Frame then
@@ -179,18 +233,10 @@ function Library:AddESP(Parameters)
 	Library.ConnectionsTable[Object] = Library.ConnectionsTable[Object] or {}
 
 	if Library.Highlights[Object] then
-		Library.Highlights[Object]:Destroy()
-		Library.Highlights[Object] = nil
+		ReleaseHighlight(Object)
 	end
 
-	local Highlight = Instance.new("Highlight")
-	Highlight.FillTransparency = 1
-	Highlight.OutlineTransparency = 1
-	Highlight.Name = Library:GenerateRandomString()
-	Highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-	Highlight.Adornee = Object
-	Highlight.Parent = HighlightsFolder
-	Library.Highlights[Object] = Highlight
+	local Highlight = AcquireHighlight(Object)
 
 	local TextFrame = Instance.new("Frame")
 	TextFrame.Visible = false
@@ -220,8 +266,19 @@ function Library:AddESP(Parameters)
 	Library.Objects[Object] = Object
 	table.insert(Library.TotalObjects, Object)
 
-	PlayTween(Highlight, { FillTransparency = Library.FillTransparency })
-	PlayTween(Highlight, { OutlineTransparency = Library.OutlineTransparency })
+	local DestroyingConnection = Object.Destroying:Connect(function()
+		DestroyObjectData(Object)
+	end)
+	local AncestryConnection = Object.AncestryChanged:Connect(function()
+		if Library.ElementsEnabled[Object] == true and not Object:IsDescendantOf(game) then
+			Library:RemoveESP(Object)
+		end
+	end)
+	table.insert(Library.ConnectionsTable[Object], DestroyingConnection)
+	table.insert(Library.ConnectionsTable[Object], AncestryConnection)
+
+	PlayHighlightTween(Highlight, { FillTransparency = Library.FillTransparency })
+	PlayHighlightTween(Highlight, { OutlineTransparency = Library.OutlineTransparency })
 
 	local TextFadeIn = MakeTween(TextLabel, { TextTransparency = Library.TextTransparency })
 	TextFadeIn.Completed:Once(function()
@@ -253,7 +310,7 @@ function Library:AddESP(Parameters)
 		local MinInterval = 1 / Library.RenderLimit
 
 		local function Render()
-			if not Object or not Object:IsDescendantOf(game) then
+			if not Object then
 				Library:RemoveESP(Object)
 				return
 			end
@@ -279,19 +336,11 @@ function Library:AddESP(Parameters)
 
 			if not OnScreen then
 				if CachedHighlight then
-					CachedHighlight:Destroy()
-					Library.Highlights[Object] = nil
+					ReleaseHighlight(Object)
 					CachedHighlight = nil
 				end
 			elseif Library.ElementsEnabled[Object] == true and not CachedHighlight then
-				CachedHighlight = Instance.new("Highlight")
-				CachedHighlight.FillTransparency = 1
-				CachedHighlight.OutlineTransparency = 1
-				CachedHighlight.Name = Library:GenerateRandomString()
-				CachedHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-				CachedHighlight.Adornee = Object
-				CachedHighlight.Parent = HighlightsFolder
-				Library.Highlights[Object] = CachedHighlight
+				CachedHighlight = AcquireHighlight(Object)
 			end
 
 			local ActiveColor = Library.Rainbow and RainbowState.Color or Library.ColorTable[Object] or Color3.fromRGB(255, 255, 255)
@@ -422,8 +471,8 @@ function Library:RemoveESP(Object)
 
 	local Highlight = Library.Highlights[Object]
 	if Highlight then
-		PlayTween(Highlight, { FillTransparency = 1 })
-		PlayTween(Highlight, { OutlineTransparency = 1 })
+		PlayHighlightTween(Highlight, { FillTransparency = 1 })
+		PlayHighlightTween(Highlight, { OutlineTransparency = 1 })
 	end
 
 	local Arrow = Library.ArrowsTable[Object]
@@ -446,8 +495,8 @@ function Library:RemoveESP(Object)
 			else
 				local ReHighlight = Library.Highlights[Object]
 				if ReHighlight then
-					PlayTween(ReHighlight, { FillTransparency = Library.FillTransparency })
-					PlayTween(ReHighlight, { OutlineTransparency = Library.OutlineTransparency })
+					PlayHighlightTween(ReHighlight, { FillTransparency = Library.FillTransparency })
+					PlayHighlightTween(ReHighlight, { OutlineTransparency = Library.OutlineTransparency })
 				end
 			end
 		end)
@@ -570,9 +619,13 @@ end
 function Library:Unload()
 	if Library.Unloaded then return end
 	Library.Unloaded = true
-	for _, Object in pairs(Library.Objects) do
-		Library:RemoveESP(Object)
+	for Object in pairs(Library.Objects) do
+		DestroyObjectData(Object)
 	end
+	for _, Highlight in ipairs(Library.HighlightPool) do
+		Highlight:Destroy()
+	end
+	table.clear(Library.HighlightPool)
 	for _, Conns in pairs(Library.ConnectionsTable) do
 		for _, Conn in ipairs(Conns) do
 			Conn:Disconnect()
