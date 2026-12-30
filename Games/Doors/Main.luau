@@ -3579,12 +3579,14 @@ Toggles.HonchoCorrectBoxESP:OnChanged(function(Value)
 
 	local function AddHonchoESP(Object, Text)
 		Functions.AddESP({ Object = Object, Text = Text, Color = GetESPColor() }, true)
-		HonchoESPObjects[#HonchoESPObjects + 1] = Object
-		Object.Destroying:Once(function()
-			Functions.RemoveESP(Object)
-			local pos = table.find(HonchoESPObjects, Object)
-			if pos then table.remove(HonchoESPObjects, pos) end
-		end)
+		if not table.find(HonchoESPObjects, Object) then
+			HonchoESPObjects[#HonchoESPObjects + 1] = Object
+			Object.Destroying:Once(function()
+				Functions.RemoveESP(Object)
+				local pos = table.find(HonchoESPObjects, Object)
+				if pos then table.remove(HonchoESPObjects, pos) end
+			end)
+		end
 	end
 
 	local function ProcessHonchoRoom(Room, RoomSet, Token)
