@@ -158,6 +158,21 @@ local OrbitDroppedItemsPauseUntil = 0
 local Connections = {}
 local Unloading = false
 
+do
+	local PromptService = Services.ProximityPromptService
+	PromptService.PromptButtonHoldBegan:Connect(function(Prompt)
+		if typeof(Prompt) == "Instance" and Prompt:IsA("ProximityPrompt") then
+			Globals.HeldInteractionPrompt = Prompt
+		end
+	end)
+	PromptService.PromptButtonHoldEnded:Connect(function(Prompt)
+		if Prompt == Globals.HeldInteractionPrompt then Globals.HeldInteractionPrompt = nil end
+	end)
+	PromptService.PromptTriggered:Connect(function(Prompt)
+		if Prompt == Globals.HeldInteractionPrompt then Globals.HeldInteractionPrompt = nil end
+	end)
+end
+
 
 
 local Globals = {}
@@ -168,6 +183,16 @@ local Groupboxes = {}
 local FakePrompts = {}
 local FakePromptParents = {}
 local Functions = {}
+Globals.HeldInteractionPrompt = nil
+Functions.IsPromptInteracting = function()
+	local Prompt = Globals.HeldInteractionPrompt
+	if not Prompt then return false end
+	if not Prompt.Parent or not Prompt.Enabled then
+		Globals.HeldInteractionPrompt = nil
+		return false
+	end
+	return true
+end
 local PartProperties = setmetatable({}, { __mode = "k" })
 
 local Objects = {
@@ -971,32 +996,129 @@ if Floor == "Hotel" and RemotesFolder.Name == "Bricks" then
 	Floor = "OldHotel"
 end
 
+Globals.GetPositionSpoofParts = function()
+	local Parts = {}
+	local Seen = {}
+	local function Add(Part)
+		if Part and Part:IsA("BasePart") and not Seen[Part] then
+			Seen[Part] = true
+			table.insert(Parts, Part)
+		end
+	end
+	Add(Collision)
+	Add(CollisionPart)
+	if Collision then Add(Collision:FindFirstChild("CollisionCrouch")) end
+	if CollisionPart and CollisionPart ~= Collision then
+		Add(CollisionPart:FindFirstChild("CollisionCrouch"))
+	end
+	if Character then
+		local HitboxPart = Character:FindFirstChild("HitboxPart", true)
+		Add(HitboxPart)
+		if HitboxPart then Add(HitboxPart:FindFirstChild("CollisionCrouch")) end
+	end
+	return Parts
+end
+
+Globals.UpdatePositionSpoofParts = function(Data)
+	local RootPosition = RootPart.Position
+	local TopY = RootPosition.Y + Data.HitboxTopOffset
+	for _, Entry in ipairs(Data.Parts) do
+		local Part = Entry.Part
+		if Part.Parent then
+			local TargetPosition = Vector3.new(RootPosition.X, TopY - Part.Size.Y * 0.5, RootPosition.Z)
+			if Part.Position ~= TargetPosition then Part.Position = TargetPosition end
+		end
+	end
+end
+
+Globals.RestorePositionSpoof = function()
+	local Data = Globals.PositionSpoofData
+	Globals.PositionSpoofData = nil
+	if not Data or Data.Root ~= RootPart or not RootPart.Parent then return end
+	RootPart.CFrame = RootPart.CFrame * CFrame.new(0, Data.Drop, 0)
+	if Humanoid then
+		Humanoid.HipHeight = Data.HipHeight
+		Humanoid.CameraOffset = Data.CameraOffset
+	end
+	if Character and Character:FindFirstChild("LowerTorso") and Character.LowerTorso:FindFirstChild("Root") and Globals.OriginalC1 then
+		Character.LowerTorso.Root.C1 = Globals.OriginalC1
+	end
+	for _, Entry in ipairs(Data.Parts) do
+		local Part = Entry.Part
+		if Part.Parent then
+			local TargetPosition = RootPart.Position + Entry.Offset
+			if Part.Position ~= TargetPosition then Part.Position = TargetPosition end
+		end
+	end
+end
+
+Globals.RestoreFoolsSpoof = function()
+	local Data = Globals.FoolsSpoof
+	Globals.FoolsSpoof = nil
+	if not Data or Data.Root ~= RootPart or not RootPart.Parent then return end
+	for _, Part in ipairs(Data.Parts) do
+		if Part.Parent then
+			local Offset = Data.Offsets[Part]
+			if Offset then
+				local TargetPosition = RootPart.Position + Offset
+				if Part.Position ~= TargetPosition then Part.Position = TargetPosition end
+			end
+		end
+	end
+end
+
+Globals.ApplyPositionSpoof = function()
+	if Globals.FoolsSpoof then Globals.RestoreFoolsSpoof() end
+	local Parts = Globals.GetPositionSpoofParts()
+	local FloorPart = CollisionPart or Collision
+	if not FloorPart then return false end
+	local RootToFloor = FloorPart.Position.Y - FloorPart.Size.Y * 0.5 - RootPart.Position.Y
+	local Drop = math.max(Humanoid.HipHeight - 0.05, 0.05)
+	local Entries = {}
+	for _, Part in ipairs(Parts) do
+		Entries[#Entries + 1] = { Part = Part, Offset = Part.Position - RootPart.Position }
+	end
+	local CameraOffset = Humanoid.CameraOffset
+	local Data = {
+		Root = RootPart,
+		HipHeight = Humanoid.HipHeight,
+		CameraOffset = CameraOffset,
+		Drop = Drop,
+		HitboxTopOffset = Drop + RootToFloor - 4,
+		Parts = Entries,
+	}
+	Globals.PositionSpoofData = Data
+	RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -Drop, 0)
+	Humanoid.HipHeight = 0.05
+	Humanoid.CameraOffset = CameraOffset + Vector3.new(0, Drop * 2, 0)
+	Globals.UpdatePositionSpoofParts(Data)
+	return true
+end
+
 local function SetPositionSpoof(Value)
 	if not RootPart or not Humanoid then return end
-	local AppliedRoot = Globals.PositionSpoofRoot
 	if Floor == "Fools" or Floor == "OldHotel" then
-		if AppliedRoot == RootPart then
-			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
-			Humanoid.HipHeight = Globals.PositionSpoofHipHeight or 2.396
-			Globals.PositionSpoofRoot = nil
-		end
+		if Globals.PositionSpoofData then Globals.RestorePositionSpoof() end
 		return
 	end
 	if Value then
-		if AppliedRoot ~= RootPart then
-			Globals.PositionSpoofHipHeight = Humanoid.HipHeight
-			RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -2.346, 0)
-			Humanoid.HipHeight = 0.05
-			Globals.PositionSpoofRoot = RootPart
+		local Data = Globals.PositionSpoofData
+		if not Data or Data.Root ~= RootPart then
+			if not Globals.ApplyPositionSpoof() then return end
 		end
 		local CrouchRemote = RemotesFolder and RemotesFolder:FindFirstChild("Crouch")
 		if CrouchRemote then CrouchRemote:FireServer(true, true) end
-	elseif AppliedRoot == RootPart then
-		RootPart.CFrame = RootPart.CFrame * CFrame.new(0, 2.346, 0)
-		Humanoid.HipHeight = Globals.PositionSpoofHipHeight or 2.396
-		Globals.PositionSpoofRoot = nil
+	elseif Globals.PositionSpoofData then
+		Globals.RestorePositionSpoof()
 	end
 end
+
+Services.RunService:BindToRenderStep("AbysallPositionSpoofCamera", Enum.RenderPriority.Camera.Value - 1, function()
+	local Data = Globals.PositionSpoofData
+	if not Data or Data.Root ~= RootPart or not Humanoid then return end
+	local TargetOffset = Data.CameraOffset + Vector3.new(0, Data.Drop * 2, 0)
+	if Humanoid.CameraOffset ~= TargetOffset then Humanoid.CameraOffset = TargetOffset end
+end)
 
 if not LiveModifiers then
 	LiveModifiers = Instance.new("Folder")
@@ -3354,20 +3476,22 @@ end
 task.spawn(function()
 	local lastCheckedRoomCount = 0
 	while game:IsLoaded() and not Unloading do
-		local currentRooms = workspace:FindFirstChild("CurrentRooms")
-		if currentRooms then
-			local roomCount = 0
-			for _, child in ipairs(currentRooms:GetChildren()) do
-				if tonumber(child.Name) then
-					roomCount += 1
+		if Toggles.TimeShower.Value or Toggles.BypassDronesStampede.Value then
+			local currentRooms = workspace:FindFirstChild("CurrentRooms")
+			if currentRooms then
+				local roomCount = 0
+				for _, child in ipairs(currentRooms:GetChildren()) do
+					if tonumber(child.Name) then
+						roomCount += 1
+					end
+				end
+				if roomCount > 0 and (lastCheckedRoomCount == 0 or roomCount - lastCheckedRoomCount >= 10) then
+					ResolveClockLabel()
+					lastCheckedRoomCount = roomCount
 				end
 			end
-			if roomCount > 0 and (lastCheckedRoomCount == 0 or roomCount - lastCheckedRoomCount >= 10) then
-				ResolveClockLabel()
-				lastCheckedRoomCount = roomCount
-			end
 		end
-		task.wait(0.5)
+		task.wait(1)
 	end
 end)
 
@@ -3387,9 +3511,13 @@ Toggles.TimeShower:OnChanged(function(Value)
 	StopTimeShower()
 	if not Value then return end
 	local Token = TimeShowerToken
+	local LastUpdate = 0
 	TimeShowerLabel.Visible = true
 	TimeShowerConnection = Services.RunService.Heartbeat:Connect(function()
 		if Token ~= TimeShowerToken then return end
+		local Now = os.clock()
+		if Now - LastUpdate < 0.25 then return end
+		LastUpdate = Now
 		local TextLabel = ResolveClockLabel()
 		TimeShowerLabel.Text = TextLabel and ("Time: " .. TextLabel.Text) or "Time: --:--"
 	end)
@@ -4795,15 +4923,18 @@ Toggles.OrbitDroppedItems:OnChanged(function(OrbitDroppedItemsEnabled)
 	OrbitDroppedItemsAngle = 0
 	OrbitDroppedItemsLastTeleport = tick()
 	OrbitDroppedItemsPauseUntil = 0
+	local OrbitDroppedItemsLastUpdate = 0
 	OrbitDroppedItemsConnection = RunService.Heartbeat:Connect(function(OrbitDroppedItemsDeltaTime)
 		if not LocalPlayer or not LocalPlayer.Character then return end
+		local OrbitDroppedItemsCurrentTime = tick()
+		if OrbitDroppedItemsCurrentTime - OrbitDroppedItemsLastUpdate < 1 / 30 then return end
+		OrbitDroppedItemsLastUpdate = OrbitDroppedItemsCurrentTime
 		local OrbitDroppedItemsHumanoidRootPart = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 		local OrbitDroppedItemsDropsFolder = workspace:FindFirstChild("Drops")
 		if not OrbitDroppedItemsHumanoidRootPart or not OrbitDroppedItemsDropsFolder then return end
 		local OrbitDroppedItemsHeightValue = Options.OrbitDroppedItemsHeight.Value
 		local OrbitDroppedItemsDistanceValue = Options.OrbitDroppedItemsDistance.Value
 		local OrbitDroppedItemsSpeedValue = Options.OrbitDroppedItemsSpeed.Value
-		local OrbitDroppedItemsCurrentTime = tick()
 		local OrbitDroppedItemsList = OrbitDroppedItemsDropsFolder:GetChildren()
 		local OrbitDroppedItemsCount = 0
 		for _, OrbitDroppedItemsObject in ipairs(OrbitDroppedItemsList) do
@@ -5109,12 +5240,16 @@ Toggles.InfCrucifix:OnChanged(function(value)
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	local lastDrop = 0
+	local lastScan = 0
 
 	infConn = RunService.RenderStepped:Connect(function()
 		if not Toggles.InfCrucifix.Value then
 			if infConn then infConn:Disconnect(); infConn = nil end
 			return
 		end
+		local now = os.clock()
+		if now - lastScan < 0.1 then return end
+		lastScan = now
 		local char = Services.Players.LocalPlayer.Character
 		local collision = char and char:FindFirstChild("CollisionPart")
 		if not (collision and collision:IsA("BasePart")) then return end
@@ -5129,7 +5264,6 @@ Toggles.InfCrucifix:OnChanged(function(value)
 			if (origin - entity.PrimaryPart.Position).Magnitude >= maxDist then continue end
 			local tool = char:FindFirstChildOfClass("Tool")
 			if not (tool and tool.Name == "Crucifix") then continue end
-			local now = os.clock()
 			if now - lastDrop < 0.6 then break end
 			lastDrop = now
 
@@ -5320,12 +5454,13 @@ Groupboxes.Visuals_Camera:AddSlider("ViewmodelOffsetZ", { Text = "Z Offset", Min
 
 Toggles.AmbientToggle:AddColorPicker("AmbientColor", { Text = "Ambient", Default = Color3.fromRGB(255, 255, 255), Transparency = 0 })
 Toggles.AmbientToggle:OnChanged(function(Value)
-	local CurrentRoom = CurrentRooms:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom")))
-	if not CurrentRoom then return end
-	local OldAmbient = CurrentRoom:GetAttribute("Ambient")
-	if not Value and not OldAmbient then return end
+	if Value then return end
+	local RoomSet = Services.Workspace:FindFirstChild("CurrentRooms")
+	local CurrentRoom = RoomSet and RoomSet:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom")))
+	local OldAmbient = CurrentRoom and CurrentRoom:GetAttribute("Ambient")
+	if not OldAmbient then return end
 	Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), {
-		Ambient = Value and Options.AmbientColor.Value or OldAmbient
+		Ambient = OldAmbient
 	}):Play()
 end)
 
@@ -6937,6 +7072,12 @@ Functions.HandleCharacter = function(NewCharacter)
 	end
 	if Unloading or Generation ~= CharacterHandleGeneration or NewCharacter ~= LocalPlayer.Character or not NewCharacter.Parent or not RootPart then return end
 	Camera = Services.Workspace.CurrentCamera
+	if Globals.PositionSpoofData and Globals.PositionSpoofData.Root ~= RootPart then
+		Globals.PositionSpoofData = nil
+	end
+	if Globals.FoolsSpoof and Globals.FoolsSpoof.Root ~= RootPart then
+		Globals.FoolsSpoof = nil
+	end
 
 	Globals.OldCamera = Camera
 	Globals.MainUI = LocalPlayer.PlayerGui.MainUI
@@ -7000,7 +7141,8 @@ Functions.HandleCharacter = function(NewCharacter)
 	Globals.AutoMinecartDucked = false
 	Globals.LastDuck = tick()
 	Connections.AutoSteerMinecartDuckHandler = Services.RunService.Heartbeat:Connect(function()
-		if not Toggles.AutoSteerMinecart.Value or not Functions.GetMinecart() or tick() - Globals.LastDuck < 0.1 then return end
+		if not Toggles.AutoSteerMinecart.Value or tick() - Globals.LastDuck < 0.1 then return end
+		if not Functions.GetMinecart() then return end
 		Globals.NearestTurnNode = Functions.GetNearestTurnNode()
 
 		if not Globals.AutoMinecartDucked and Functions.GetNearestDuckBoard() then
@@ -7009,11 +7151,6 @@ Functions.HandleCharacter = function(NewCharacter)
 		elseif not Functions.GetNearestDuckBoard() and Globals.AutoMinecartDucked then
 			Main_Game.crouch(false)
 			Globals.AutoMinecartDucked = false
-		end
-		if Main_Game then
-			Main_Game.fovtarget = Options.FieldOfView.Value
-		else
-			Camera.FieldOfView = Options.FieldOfView.Value
 		end
 		Globals.LastDuck = tick()
 	end)
@@ -7325,7 +7462,17 @@ Functions.HandleCharacter = function(NewCharacter)
 	end
 
 	local LastAmbientColor = nil
+	local AmbientBeforeOverride = nil
 	local AmbientTween = nil
+	local FOVWasApplied = false
+	local CachedDeathLabel = nil
+	local CachedCrouchingEffect = nil
+	local CachedSoundMain = nil
+	local LastSlowUpdate = 0
+	local LastCharacterScan = 0
+	local LastDeadScan = 0
+	local LastThirdPersonVisible = nil
+	local CrouchRemote = RemotesFolder:FindFirstChild("Crouch")
 
 	Connections.MainHandler = Services.RunService.RenderStepped:Connect(function()
 		local CurrentCamera = Services.Workspace.CurrentCamera
@@ -7333,127 +7480,211 @@ Functions.HandleCharacter = function(NewCharacter)
 			Camera = CurrentCamera
 		end
 
+		local Now = os.clock()
+		if Now - LastSlowUpdate >= 0.1 then
+			LastSlowUpdate = Now
+			Globals.IsEyes    = Services.Workspace:FindFirstChild("Eyes") ~= nil or Services.Workspace:FindFirstChild("Lookman") ~= nil
+			Globals.IsLookman = Services.Workspace:FindFirstChild("BackdoorLookman") ~= nil
+			CachedSoundMain = Services.SoundService:FindFirstChild("Main")
+			if not CrouchRemote or not CrouchRemote.Parent then
+				CrouchRemote = RemotesFolder:FindFirstChild("Crouch")
+			end
+			CachedDeathLabel = nil
+			CachedCrouchingEffect = nil
+			local UI = Globals and Globals.MainUI
+			if typeof(UI) == "Instance" then
+				local Statistics = UI:FindFirstChild("Statistics")
+				CachedDeathLabel = Statistics and Statistics:FindFirstChild("Death")
+				local UIMainFrame = UI:FindFirstChild("MainFrame")
+				local Effects = GetEffectsFromFrame(UIMainFrame)
+				CachedCrouchingEffect = Effects and Effects:FindFirstChild("Crouching")
+			end
+		end
+
 		if Toggles.SpeedBoostToggle.Value then
 			Humanoid.WalkSpeed = Functions.GetCurrentSpeed() + Options.SpeedBoostSlider.Value
 		end
 
-		if Globals.Lagging or (Options.SpeedBoostSlider.Value <= 6 and Options.FlySpeed.Value <= 21) then
+		if (Globals.Lagging or (Options.SpeedBoostSlider.Value <= 6 and Options.FlySpeed.Value <= 21)) and not CollisionPartClone.Massless then
 			CollisionPartClone.Massless = true
 		end
-
-		Globals.IsEyes    = Services.Workspace:FindFirstChild("Eyes") ~= nil or Services.Workspace:FindFirstChild("Lookman") ~= nil
-		Globals.IsLookman = Services.Workspace:FindFirstChild("BackdoorLookman") ~= nil
 
 		if Toggles.AmbientToggle.Value then
 			local AmbientColor = Options.AmbientColor.Value
 			if AmbientColor ~= LastAmbientColor then
+				if LastAmbientColor == nil then AmbientBeforeOverride = Services.Lighting.Ambient end
 				if AmbientTween then AmbientTween:Cancel() end
 				AmbientTween = Services.TweenService:Create(Services.Lighting, TweenInfo.new(0.2, Enum.EasingStyle.Exponential), { Ambient = AmbientColor })
 				AmbientTween:Play()
 				LastAmbientColor = AmbientColor
+			elseif Services.Lighting.Ambient ~= AmbientColor and (not AmbientTween or AmbientTween.PlaybackState ~= Enum.PlaybackState.Playing) then
+				AmbientTween = nil
+				Services.Lighting.Ambient = AmbientColor
 			end
 		elseif LastAmbientColor ~= nil then
 			if AmbientTween then AmbientTween:Cancel() end
 			AmbientTween = nil
 			LastAmbientColor = nil
+			local RoomSet = Services.Workspace:FindFirstChild("CurrentRooms")
+			local CurrentRoom = RoomSet and RoomSet:FindFirstChild(tostring(LocalPlayer:GetAttribute("CurrentRoom")))
+			local OldAmbient = CurrentRoom and CurrentRoom:GetAttribute("Ambient")
+			if OldAmbient then
+				Services.Lighting.Ambient = OldAmbient
+			elseif AmbientBeforeOverride then
+				Services.Lighting.Ambient = AmbientBeforeOverride
+			end
+			AmbientBeforeOverride = nil
 		end
 
 		if Main_Game then
-			if Toggles.RemoveCameraShake.Value     then Main_Game.csgo = CFrame.new() end
-			if Toggles.ViewmodelOffsetToggle.Value then
-				Main_Game.tooloffset = Vector3.new(Options.ViewmodelOffsetX.Value, Options.ViewmodelOffsetY.Value, Options.ViewmodelOffsetZ.Value)
-			else
-				Main_Game.tooloffset = Vector3.zero
-			end
+			if Toggles.RemoveCameraShake.Value and Main_Game.csgo ~= CFrame.new() then Main_Game.csgo = CFrame.new() end
+			local ToolOffset = Toggles.ViewmodelOffsetToggle.Value
+				and Vector3.new(Options.ViewmodelOffsetX.Value, Options.ViewmodelOffsetY.Value, Options.ViewmodelOffsetZ.Value)
+				or Vector3.zero
+			if Main_Game.tooloffset ~= ToolOffset then Main_Game.tooloffset = ToolOffset end
 		end
 
-		local UI = Globals and Globals.MainUI
-		if typeof(UI) == "Instance" then
-			local Statistics = UI:FindFirstChild("Statistics")
-			local DeathLabel = Statistics and Statistics:FindFirstChild("Death")
-			if DeathLabel and (DeathLabel:IsA("TextLabel") or DeathLabel:IsA("TextButton")) then
-				if Globals.SelfKilled then
-					DeathLabel.Text = "Died to Abysall Hub"
-				elseif Globals.Deathing then
-					DeathLabel.Text = "Died to Verity"
-				end
-			end
-
-			local MainFrame = UI:FindFirstChild("MainFrame")
-			local Effects = GetEffectsFromFrame(MainFrame)
-			local CrouchingEffect = Effects and Effects:FindFirstChild("Crouching")
-			if CrouchingEffect and CrouchingEffect:IsA("GuiObject") then
-				CrouchingEffect.Visible = Functions.IsCrouching()
+		if CachedDeathLabel and CachedDeathLabel.Parent and (CachedDeathLabel:IsA("TextLabel") or CachedDeathLabel:IsA("TextButton")) then
+			if Globals.SelfKilled then
+				if CachedDeathLabel.Text ~= "Died to Abysall Hub" then CachedDeathLabel.Text = "Died to Abysall Hub" end
+			elseif Globals.Deathing then
+				if CachedDeathLabel.Text ~= "Died to Verity" then CachedDeathLabel.Text = "Died to Verity" end
 			end
 		end
+		if CachedCrouchingEffect and CachedCrouchingEffect.Parent and CachedCrouchingEffect:IsA("GuiObject") then
+			local Crouching = Functions.IsCrouching()
+			if CachedCrouchingEffect.Visible ~= Crouching then CachedCrouchingEffect.Visible = Crouching end
+		end
 
-		if Floor ~= "Fools" and Floor ~= "OldHotel" and not Camera:FindFirstChild("MinecartRig") then
+		if Floor ~= "Fools" and Floor ~= "OldHotel" and not Camera:FindFirstChild("MinecartRig") and RootPart.CanCollide then
 			RootPart.CanCollide = false
 		end
 
-		for _, Part in Character:GetChildren() do
-			if Part:IsA("BasePart") then Part.CanCollide = false end
+		if Now - LastCharacterScan >= 0.1 then
+			LastCharacterScan = Now
+			for _, Part in Character:GetChildren() do
+				if Part:IsA("BasePart") and Part.CanCollide then Part.CanCollide = false end
+			end
 		end
 
-		if LocalPlayer:GetAttribute("Alive") == true then
-			Services.SoundService:WaitForChild("Main").Volume = 1
+		if LocalPlayer:GetAttribute("Alive") == true and CachedSoundMain and CachedSoundMain.Volume ~= 1 then
+			CachedSoundMain.Volume = 1
 		end
 
+		local SpoofData = Toggles.PositionSpoof.Value and Globals.PositionSpoofData
 		if Floor == "OldHotel" or Floor == "Fools" then
 			local SpoofOffset = Toggles.PositionSpoof.Value and Functions.GetNearestEntity() and 200 or Toggles.FigureGodmode.Value and Functions.GetNearestFigure() and 200 or 0
 			Globals.SpoofOffset = SpoofOffset
-			Collision.Position = RootPart.Position + Vector3.new(0, SpoofOffset, 0)
-			Collision.CanCollide = false
-			if Floor == "Fools" then
-				Collision.CollisionCrouch.CanCollide = false
-				CollisionClone.CollisionCrouch.CanCollide = false
-			end
-			RootPart.CanCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value)
-		else
-			Collision.CanCollide = false
-			if Collision:FindFirstChild("CollisionCrouch") then Collision.CollisionCrouch.CanCollide = false end
-
-			if CollisionClone:FindFirstChild("CollisionCrouch") then
-				local IsCrouch = Functions.IsCrouching()
-				CollisionClone.CanCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value or IsCrouch)
-				CollisionClone.CollisionCrouch.CanCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value or not IsCrouch)
+			if SpoofOffset ~= 0 then
+				local Data = Globals.FoolsSpoof
+				if not Data or Data.Root ~= RootPart then
+					local Parts = Globals.GetPositionSpoofParts()
+					local Offsets = {}
+					for _, Part in ipairs(Parts) do
+						Offsets[Part] = Part.Position - RootPart.Position
+					end
+					Data = { Root = RootPart, Parts = Parts, Offsets = Offsets }
+					Globals.FoolsSpoof = Data
+				end
+				local CollisionPos = RootPart.Position + Vector3.new(0, SpoofOffset, 0)
+				for _, Part in ipairs(Data.Parts) do
+					if Part.Parent and Part.Position ~= CollisionPos then Part.Position = CollisionPos end
+				end
 			else
-				RootPart.CanCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value)
+				if Globals.FoolsSpoof then Globals.RestoreFoolsSpoof() end
+				local CollisionPos = RootPart.Position
+				if Collision.Position ~= CollisionPos then Collision.Position = CollisionPos end
+			end
+			if Collision.CanCollide then Collision.CanCollide = false end
+			if Floor == "Fools" then
+				if Collision.CollisionCrouch.CanCollide then Collision.CollisionCrouch.CanCollide = false end
+				if CollisionClone.CollisionCrouch.CanCollide then CollisionClone.CollisionCrouch.CanCollide = false end
+			end
+			local RootCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value)
+			if RootPart.CanCollide ~= RootCollide then RootPart.CanCollide = RootCollide end
+		else
+			if Globals.FoolsSpoof then Globals.RestoreFoolsSpoof() end
+			if Collision.CanCollide then Collision.CanCollide = false end
+			local CollisionCrouch = Collision:FindFirstChild("CollisionCrouch")
+			local CloneCrouch = CollisionClone:FindFirstChild("CollisionCrouch")
+			if CollisionCrouch and CollisionCrouch.CanCollide then CollisionCrouch.CanCollide = false end
+
+			if CloneCrouch then
+				local IsCrouch = Functions.IsCrouching()
+				local NoCollide = Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value
+				local CloneCollide = not (NoCollide or IsCrouch)
+				local CrouchCollide = not (NoCollide or not IsCrouch)
+				if CollisionClone.CanCollide ~= CloneCollide then CollisionClone.CanCollide = CloneCollide end
+				if CloneCrouch.CanCollide ~= CrouchCollide then CloneCrouch.CanCollide = CrouchCollide end
+			else
+				local RootCollide = not (Toggles.NoclipToggle.Value or Toggles.VelocityManipulationToggle.Value)
+				if RootPart.CanCollide ~= RootCollide then RootPart.CanCollide = RootCollide end
 			end
 
-			local SpoofY = Toggles.PositionSpoof.Value and 2.328 or 0.18
-			Collision.Position     = RootPart.Position + Vector3.new(0, SpoofY, 0)
-			CollisionPart.Position = RootPart.Position + Vector3.new(0, SpoofY, 0)
+			if SpoofData and SpoofData.Root == RootPart then
+				Globals.UpdatePositionSpoofParts(SpoofData)
+				if CollisionCrouch and CloneCrouch and CloneCrouch.CollisionGroup ~= CollisionCrouch.CollisionGroup then
+					CloneCrouch.CollisionGroup = CollisionCrouch.CollisionGroup
+				end
+				if CloneCrouch then
+					local CloneCrouchPos = RootPart.Position + Vector3.new(0, SpoofData.Drop - 1.596, 0)
+					if CloneCrouch.Position ~= CloneCrouchPos then CloneCrouch.Position = CloneCrouchPos end
+				end
+			else
+				local CollisionPos = RootPart.Position + Vector3.new(0, 0.18, 0)
+				if Collision.Position ~= CollisionPos then Collision.Position = CollisionPos end
+				if CollisionPart.Position ~= CollisionPos then CollisionPart.Position = CollisionPos end
 
-			if Collision:FindFirstChild("CollisionCrouch") and CollisionClone:FindFirstChild("CollisionCrouch") then
-				local CrouchY = Toggles.PositionSpoof.Value and 1.328 or -0.982
-				Collision.CollisionCrouch.Position = RootPart.Position + Vector3.new(0, CrouchY, 0)
-				CollisionClone.CollisionCrouch.CollisionGroup = Collision.CollisionCrouch.CollisionGroup
-			end
-			if CollisionClone:FindFirstChild("CollisionCrouch") then
-				CollisionClone.CollisionCrouch.Position = RootPart.Position + Vector3.new(0, Toggles.PositionSpoof.Value and 0.75 or -0.982, 0)
+				if CollisionCrouch and CloneCrouch then
+					local CrouchPos = RootPart.Position + Vector3.new(0, -0.982, 0)
+					if CollisionCrouch.Position ~= CrouchPos then CollisionCrouch.Position = CrouchPos end
+					if CloneCrouch.CollisionGroup ~= CollisionCrouch.CollisionGroup then CloneCrouch.CollisionGroup = CollisionCrouch.CollisionGroup end
+				end
+				if CloneCrouch then
+					local CloneCrouchPos = RootPart.Position + Vector3.new(0, -0.982, 0)
+					if CloneCrouch.Position ~= CloneCrouchPos then CloneCrouch.Position = CloneCrouchPos end
+				end
 			end
 		end
 
-		CollisionClone.CollisionGroup = Collision.CollisionGroup
-		local CollisionCloneY = (Floor == "OldHotel" or Floor == "Fools") and (Globals.SpoofOffset or 0) or (Toggles.PositionSpoof.Value and 1.75 or 0.18)
-		CollisionClone.Position = RootPart.Position + Vector3.new(0, CollisionCloneY, 0)
+		local LowerTorsoRoot = Character:FindFirstChild("LowerTorso") and Character.LowerTorso:FindFirstChild("Root")
+		if LowerTorsoRoot and Globals.OriginalC1 then
+			if SpoofData and SpoofData.Root == RootPart then
+				LowerTorsoRoot.C1 = Globals.OriginalC1 * CFrame.new(0, -SpoofData.Drop, 0)
+			else
+				LowerTorsoRoot.C1 = Globals.OriginalC1
+			end
+		end
 
-		if Toggles.VelocityManipulationToggle.Value and Options.VelocityManipulationMode.Value == "Velocity" then
-			Globals.ManipulateBody.Parent = RootPart
-			Globals.ManipulateBody.Velocity = RootPart.CFrame.LookVector * 2.25
+		if CollisionClone.CollisionGroup ~= Collision.CollisionGroup then CollisionClone.CollisionGroup = Collision.CollisionGroup end
+		local CollisionCloneY
+		if Floor == "OldHotel" or Floor == "Fools" then
+			CollisionCloneY = Globals.SpoofOffset or 0
+		elseif SpoofData and SpoofData.Root == RootPart then
+			CollisionCloneY = SpoofData.Drop - 0.596
 		else
+			CollisionCloneY = 0.18
+		end
+		local CollisionClonePos = RootPart.Position + Vector3.new(0, CollisionCloneY, 0)
+		if CollisionClone.Position ~= CollisionClonePos then CollisionClone.Position = CollisionClonePos end
+
+		local VelocityManipulation = Toggles.VelocityManipulationToggle.Value
+		local ManipulationMode = Options.VelocityManipulationMode.Value
+		if VelocityManipulation and ManipulationMode == "Velocity" then
+			if Globals.ManipulateBody.Parent ~= RootPart then Globals.ManipulateBody.Parent = RootPart end
+			Globals.ManipulateBody.Velocity = RootPart.CFrame.LookVector * 2.25
+		elseif Globals.ManipulateBody.Parent ~= nil then
 			Globals.ManipulateBody.Parent = nil
 		end
 
-		if Toggles.VelocityManipulationToggle.Value and Options.VelocityManipulationMode.Value == "Pivot" and Floor ~= "Fools" and Floor ~= "OldHotel" then
+		if VelocityManipulation and ManipulationMode == "Pivot" and Floor ~= "Fools" and Floor ~= "OldHotel" then
 			Character:PivotTo(Camera:GetPivot() * CFrame.new(0, 0, 2560))
 		end
 
 		if Toggles.FlyToggle.Value then
-			Globals.FlyBody.Parent = RootPart
+			if Globals.FlyBody.Parent ~= RootPart then Globals.FlyBody.Parent = RootPart end
 			Globals.FlyBody.Velocity = Functions.GetFlyVelocity() * Options.FlySpeed.Value
-		else
+		elseif Globals.FlyBody.Parent ~= nil then
 			Globals.FlyBody.Parent = nil
 		end
 
@@ -7466,10 +7697,10 @@ Functions.HandleCharacter = function(NewCharacter)
 			end
 		end
 
-		if RemotesFolder:FindFirstChild("Crouch") and tick() - Globals.LastCrouchFire > 0.1 then
+		if CrouchRemote and CrouchRemote.Parent and tick() - Globals.LastCrouchFire > 0.1 then
 			local IsCrouch = Functions.IsCrouching()
 			if Toggles.CrouchSpoof.Value or Toggles.PositionSpoof.Value then IsCrouch = true end
-			RemotesFolder.Crouch:FireServer(IsCrouch, true)
+			CrouchRemote:FireServer(IsCrouch, true)
 			Globals.LastCrouchFire = tick()
 		end
 
@@ -7482,9 +7713,10 @@ Functions.HandleCharacter = function(NewCharacter)
 			Globals.LastAnimationCheck = tick()
 		end
 
-		Character:SetAttribute("Sliding", Globals.Sliding)
-		if Character:GetAttribute("Crouching") ~= Functions.IsCrouching() then
-			Character:SetAttribute("Crouching", Functions.IsCrouching())
+		if Character:GetAttribute("Sliding") ~= Globals.Sliding then Character:SetAttribute("Sliding", Globals.Sliding) end
+		local Crouching = Functions.IsCrouching()
+		if Character:GetAttribute("Crouching") ~= Crouching then
+			Character:SetAttribute("Crouching", Crouching)
 		end
 
 		if Toggles.ThirdPersonToggle.Value then
@@ -7504,9 +7736,14 @@ Functions.HandleCharacter = function(NewCharacter)
 			end
 		end
 
-		for _, Part in Globals.ThirdPersonParts do
-			Part.Transparency = Toggles.ThirdPersonToggle.Value and 0 or 1
-			Part.LocalTransparencyModifier = Toggles.ThirdPersonToggle.Value and 0 or 1
+		local ThirdPersonVisible = Toggles.ThirdPersonToggle.Value
+		if ThirdPersonVisible ~= LastThirdPersonVisible then
+			LastThirdPersonVisible = ThirdPersonVisible
+			local Alpha = ThirdPersonVisible and 0 or 1
+			for _, Part in Globals.ThirdPersonParts do
+				if Part.Transparency ~= Alpha then Part.Transparency = Alpha end
+				if Part.LocalTransparencyModifier ~= Alpha then Part.LocalTransparencyModifier = Alpha end
+			end
 		end
 
 		if Globals.SpectateEntity and Toggles.AutoClosetToggle.Value and Toggles.SpectateEntityToggle.Value then
@@ -7523,10 +7760,19 @@ Functions.HandleCharacter = function(NewCharacter)
 		end
 
 		if Toggles.FOVToggle.Value then
+			local TargetFOV = Functions.IsPromptInteracting() and 70 or Options.FieldOfView.Value
 			if Main_Game then
-				Main_Game.fovtarget = Options.FieldOfView.Value
-			else
-				Camera.FieldOfView = Options.FieldOfView.Value
+				if Main_Game.fovtarget ~= TargetFOV then Main_Game.fovtarget = TargetFOV end
+			elseif Camera.FieldOfView ~= TargetFOV then
+				Camera.FieldOfView = TargetFOV
+			end
+			FOVWasApplied = true
+		elseif FOVWasApplied then
+			FOVWasApplied = false
+			if Main_Game then
+				if Main_Game.fovtarget ~= 70 then Main_Game.fovtarget = 70 end
+			elseif Camera.FieldOfView ~= 70 then
+				Camera.FieldOfView = 70
 			end
 		end
 
@@ -7539,7 +7785,8 @@ Functions.HandleCharacter = function(NewCharacter)
 			RemotesFolder.CamLock:FireServer()
 		end
 
-		if LocalPlayer:GetAttribute("Alive") ~= true then
+		if LocalPlayer:GetAttribute("Alive") ~= true and Now - LastDeadScan >= 0.1 then
+			LastDeadScan = Now
 			local ClosestPlayer = { Distance = math.huge, Object = nil }
 			for _, Player in Services.Players:GetPlayers() do
 				if Player.Character and Player ~= LocalPlayer then
@@ -7847,14 +8094,13 @@ Functions.HandleObject = function(Object)
 
 		local LastDoorFire = tick()
 		local DoorConn = Services.RunService.Heartbeat:Connect(function()
-			if Object:FindFirstChild("Door") and Object:FindFirstChild("ClientOpen") then
-				if LocalPlayer:DistanceFromCharacter(Object.Door.Position) < 75
-					and tick() - LastDoorFire > 0.1
-					and (Toggles.DoorReachToggle.Value or Functions.GetMinecart())
-				then
-					Object.ClientOpen:FireServer()
-					LastDoorFire = tick()
-				end
+			if not Toggles.DoorReachToggle.Value and not Functions.GetMinecart() then return end
+			if tick() - LastDoorFire <= 0.1 then return end
+			local Door = Object:FindFirstChild("Door")
+			local ClientOpen = Object:FindFirstChild("ClientOpen")
+			if Door and ClientOpen and LocalPlayer:DistanceFromCharacter(Door.Position) < 75 then
+				ClientOpen:FireServer()
+				LastDoorFire = tick()
 			end
 		end)
 		Object.Destroying:Once(function()
@@ -8377,19 +8623,26 @@ Functions.HandleObject = function(Object)
 		end
 		TrackObject(Objects.Prompts, Object)
 	elseif Name == "Padlock" then
+		local LastPadlockFire = 0
 		local PadlockConn = Services.RunService.Heartbeat:Connect(function()
 			if Unloading then return end
-			if Object.PrimaryPart then
+			if not Toggles.AutoUnlockPadlockToggle.Value and not Toggles.AutoLibraryGuessCode.Value then return end
+			local Now = os.clock()
+			if Now - LastPadlockFire < 0.1 then return end
+			if not Object.PrimaryPart then return end
+			if Toggles.AutoUnlockPadlockToggle.Value then
 				local Distance = LocalPlayer:DistanceFromCharacter(Object.PrimaryPart.Position)
-				if Toggles.AutoUnlockPadlockToggle.Value then
-					local Code = Functions.GetLibraryCode()
-					if Code and tonumber(Code) and Distance < Options.AutoUnlockPadlockSlider.Value then
-						RemotesFolder.PL:FireServer(Code)
-					end
+				local Code = Functions.GetLibraryCode()
+				if Code and tonumber(Code) and Distance < Options.AutoUnlockPadlockSlider.Value then
+					RemotesFolder.PL:FireServer(Code)
+					LastPadlockFire = Now
 				end
-				if Toggles.AutoLibraryGuessCode.Value and LatestRoom.Value == 50 then
-					local Code = Functions.GetRandomCode()
-					if Code then RemotesFolder.PL:FireServer(Code) end
+			end
+			if Toggles.AutoLibraryGuessCode.Value and LatestRoom.Value == 50 then
+				local Code = Functions.GetRandomCode()
+				if Code then
+					RemotesFolder.PL:FireServer(Code)
+					LastPadlockFire = Now
 				end
 			end
 		end)
@@ -8491,11 +8744,13 @@ local function IsQueueObjectEligible(Object)
 		or Object.ClassName == "ProximityPrompt"
 		or Object.Parent == CurrentRooms
 		or ItemNames[Name] ~= nil
-	if not Eligible then
+	if not Eligible and typeof(Name) == "string" then
 		Eligible = string.find(string.lower(Name), "hidingspot") ~= nil
 	end
-	if not Eligible or not Object:IsDescendantOf(Services.Workspace) then return false end
-	return not (TimeShowerClone and Object:IsDescendantOf(TimeShowerClone))
+	if not Eligible then return false end
+	if not Object:IsDescendantOf(Services.Workspace) then return false end
+	if TimeShowerClone and Object:IsDescendantOf(TimeShowerClone) then return false end
+	return true
 end
 
 local function EnqueueObject(Object)
@@ -8970,7 +9225,7 @@ Connections.AutoInteract = Services.RunService.Heartbeat:Connect(function()
   local Active = Toggles.AutoInteractToggle.Value or Options.AutoInteractKeybind:GetState()
   if not Active then return end
   local Now = os.clock()
-  if Now - Globals.LastAutoInteractFire < 0.05 then return end
+  if Now - Globals.LastAutoInteractFire < 0.1 then return end
   Globals.LastAutoInteractFire = Now
   for _, Prompt in Objects.Prompts do
     if not IsValidPrompt(Prompt) then continue end
@@ -9221,6 +9476,7 @@ end
 
 Connections.EntityHandler = Services.Workspace.ChildAdded:Connect(HandleEntitySpawn)
 Connections.EntityDescendantHandler = Services.Workspace.DescendantAdded:Connect(function(Descendant)
+	if not Descendant:IsA("Humanoid") and not Descendant:IsA("Model") then return end
 	local EntityModel = Descendant:IsA("Humanoid") and Descendant.Parent or Descendant
 	if EntityModel and EntityModel:IsA("Model") and Entities[EntityModel.Name] then
 		task.defer(function()
@@ -9232,9 +9488,10 @@ end)
 
 end
 
+
 local LastPromptFix = tick()
 Connections.PromptFixer = Services.RunService.Heartbeat:Connect(function()
-	if tick() - LastPromptFix <= 0.5 then return end
+	if tick() - LastPromptFix <= 1 then return end
 	LastPromptFix = tick()
 	for _, Prompt in Objects.Prompts do
 		if Prompt:HasTag("DisableWhenEnabledOnClient") then
@@ -9426,6 +9683,10 @@ Library:OnUnload(function()
 			if Part and Part.Parent then Part.CustomPhysicalProperties = OriginalProperties end
 		end
 		table.clear(PartProperties)
+	end)
+
+	SafeUnloadStep(function()
+		pcall(function() Services.RunService:UnbindFromRenderStep("AbysallPositionSpoofCamera") end)
 	end)
 
 	SafeUnloadStep(function()
