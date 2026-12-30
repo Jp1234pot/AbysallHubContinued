@@ -9553,15 +9553,11 @@ Library:OnUnload(function()
 		if Counter then Counter:Destroy() end
 	end)
 
-	for Key, Connection in Connections do
-		if type(Key) == "string" then
-			pcall(function() Connection:Disconnect() end)
-		else
-			pcall(function() Key:Disconnect() end)
-			pcall(function() Connection:Disconnect() end)
-		end
+	for _, Connection in ipairs(Connections) do
+		pcall(function() Connection:Disconnect() end)
 	end
 	table.clear(Connections)
+	table.clear(ESPConnections)
 
 	SafeUnloadStep(function()
 		for _, Object in Objects.Entities do
