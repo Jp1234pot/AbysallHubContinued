@@ -379,6 +379,7 @@ end)
 Globals.LastBadgeChange = tick()
 Globals.LastElevatorCheck = tick()
 Connections.MainConnection = Services.RunService.Heartbeat:Connect(function()
+	if not Toggles.AutoJoinElevator.Value and not Toggles.CycleAchievements.Value then return end
 	if tick() - Globals.LastElevatorCheck > 0.25 then
     	Functions.CheckElevators()
 		Globals.LastElevatorCheck = tick()

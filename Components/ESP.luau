@@ -30,6 +30,7 @@ local Library = {
 	ColorTable = {},
 	TextTable = {},
 	ConnectionsTable = {},
+	RenderFunctions = {},
 	Objects = {},
 	TotalObjects = {},
 }
@@ -71,6 +72,7 @@ end
 
 local HiddenUI = GetHiddenUI()
 local Camera = Workspace.CurrentCamera
+local RenderConnection
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.ResetOnSpawn = false
@@ -159,6 +161,7 @@ local function DestroyObjectData(Object)
 	Library.TextTable[Object] = nil
 	Library.ElementsEnabled[Object] = nil
 	Library.TransparencyEnabled[Object] = nil
+	Library.RenderFunctions[Object] = nil
 	Library.Objects[Object] = nil
 
 	for Idx = #Library.TotalObjects, 1, -1 do
@@ -248,11 +251,7 @@ function Library:AddESP(Parameters)
 	PlayTween(Stroke, { Transparency = 0 })
 	Library.Lines[Object] = { LineFrame, Stroke }
 
-	task.spawn(function()
-		local Last = 0
-		local MinInterval = 1 / Library.RenderLimit
-
-		local function Render()
+	local function Render()
 			if not Object or not Object:IsDescendantOf(game) then
 				Library:RemoveESP(Object)
 				return
@@ -388,20 +387,7 @@ function Library:AddESP(Parameters)
 			end
 		end
 
-		local Connection
-		Connection = RunService.Heartbeat:Connect(function(Delta)
-			Last = Last + Delta
-			if Last >= 1 / Library.RenderLimit then
-				Last = 0
-				if Library.ElementsEnabled[Object] ~= true then
-					Connection:Disconnect()
-					return
-				end
-				Render()
-			end
-		end)
-		table.insert(Library.ConnectionsTable[Object], Connection)
-	end)
+	Library.RenderFunctions[Object] = Render
 end
 
 function Library:RemoveESP(Object)
@@ -578,12 +564,32 @@ function Library:Unload()
 			Conn:Disconnect()
 		end
 	end
+	if RenderConnection then RenderConnection:Disconnect() end
 	RainbowConnection:Disconnect()
 	CameraConnection:Disconnect()
 	ScreenGui.Enabled = false
 end
 
+local RenderAccumulator = 0
+RenderConnection = RunService.Heartbeat:Connect(function(Delta)
+	if Library.Unloaded then return end
+	RenderAccumulator = RenderAccumulator + Delta
+	if RenderAccumulator < 1 / math.max(1, Library.RenderLimit) then return end
+	RenderAccumulator = 0
+	for Index = #Library.TotalObjects, 1, -1 do
+		local Object = Library.TotalObjects[Index]
+		local Render = Library.RenderFunctions[Object]
+		if Render and Library.ElementsEnabled[Object] == true then
+			Render()
+		end
+	end
+end)
+
 RainbowConnection = RunService.RenderStepped:Connect(function(Delta)
+	if not Library.Rainbow then
+		RainbowState.Step = 0
+		return
+	end
 	RainbowState.Step = RainbowState.Step + Delta
 	if RainbowState.Step >= (1 / 60) then
 		RainbowState.Step = 0
