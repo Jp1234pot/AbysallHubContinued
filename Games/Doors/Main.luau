@@ -985,6 +985,9 @@ Globals.RestorePositionSpoof = function()
 		Humanoid.HipHeight = Data.HipHeight
 		Humanoid.CameraOffset = Data.CameraOffset
 	end
+	if Character and Character:FindFirstChild("LowerTorso") and Character.LowerTorso:FindFirstChild("Root") and Globals.OriginalC1 then
+		Character.LowerTorso.Root.C1 = Globals.OriginalC1
+	end
 	for _, Entry in ipairs(Data.Parts) do
 		local Part = Entry.Part
 		if Part.Parent then
@@ -1032,7 +1035,7 @@ Globals.ApplyPositionSpoof = function()
 	Globals.PositionSpoofData = Data
 	RootPart.CFrame = RootPart.CFrame * CFrame.new(0, -Drop, 0)
 	Humanoid.HipHeight = 0.05
-	Humanoid.CameraOffset = CameraOffset + Vector3.new(0, Drop, 0)
+	Humanoid.CameraOffset = CameraOffset + Vector3.new(0, Drop * 2, 0)
 	Globals.UpdatePositionSpoofParts(Data)
 	return true
 end
@@ -1058,7 +1061,7 @@ end
 Services.RunService:BindToRenderStep("AbysallPositionSpoofCamera", Enum.RenderPriority.Camera.Value - 1, function()
 	local Data = Globals.PositionSpoofData
 	if not Data or Data.Root ~= RootPart or not Humanoid then return end
-	local TargetOffset = Data.CameraOffset + Vector3.new(0, Data.Drop, 0)
+	local TargetOffset = Data.CameraOffset + Vector3.new(0, Data.Drop * 2, 0)
 	if Humanoid.CameraOffset ~= TargetOffset then Humanoid.CameraOffset = TargetOffset end
 end)
 
@@ -7586,6 +7589,15 @@ Functions.HandleCharacter = function(NewCharacter)
 					local CloneCrouchPos = RootPart.Position + Vector3.new(0, -0.982, 0)
 					if CloneCrouch.Position ~= CloneCrouchPos then CloneCrouch.Position = CloneCrouchPos end
 				end
+			end
+		end
+
+		local LowerTorsoRoot = Character:FindFirstChild("LowerTorso") and Character.LowerTorso:FindFirstChild("Root")
+		if LowerTorsoRoot and Globals.OriginalC1 then
+			if SpoofData and SpoofData.Root == RootPart then
+				LowerTorsoRoot.C1 = Globals.OriginalC1 * CFrame.new(0, -SpoofData.Drop, 0)
+			else
+				LowerTorsoRoot.C1 = Globals.OriginalC1
 			end
 		end
 
