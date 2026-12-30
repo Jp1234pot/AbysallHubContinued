@@ -226,17 +226,11 @@ local ObjectLifecycleConnections = setmetatable({}, { __mode = "k" })
 
 local function IsObjectTracked(Object)
   for _, Array in ipairs(ObjectArrays) do
-    if table.find(Array, Object) then
-      if Array == Objects.JumpscareModules then
-        if FloorReplicated and Object:IsDescendantOf(FloorReplicated) then return true end
-      elseif Array == Objects.Prompts then
-        if Object:IsDescendantOf(Services.Workspace)
-          or Globals.PromptContainer and Object:IsDescendantOf(Globals.PromptContainer)
-        then return true end
-      elseif Object:IsDescendantOf(Services.Workspace) then
-        return true
-      end
-    end
+    if table.find(Array, Object)
+      and (Object:IsDescendantOf(Services.Workspace)
+        or (Globals.PromptContainer and Object:IsDescendantOf(Globals.PromptContainer))
+        or (FloorReplicated and Object:IsDescendantOf(FloorReplicated)))
+    then return true end
   end
   return false
 end
@@ -255,6 +249,8 @@ local function UntrackObject(Object)
     local Position = table.find(Connections, ESPConnection)
     if Position then table.remove(Connections, Position) end
   end
+  local ESPLibrary = Abysall and Abysall.ESPLibrary
+  if ESPLibrary then pcall(function() ESPLibrary:RemoveESP(Object) end) end
   local Lifecycle = ObjectLifecycleConnections[Object]
   ObjectLifecycleConnections[Object] = nil
   if Lifecycle then
@@ -263,8 +259,9 @@ local function UntrackObject(Object)
 end
 
 local function TrackObject(Array, Object)
-  table.insert(Array, Object)
-  if typeof(Object) ~= "Instance" or ObjectLifecycleConnections[Object] then return end
+  if typeof(Object) ~= "Instance" then return end
+  if not table.find(Array, Object) then table.insert(Array, Object) end
+  if ObjectLifecycleConnections[Object] then return end
   local Lifecycle = {}
   ObjectLifecycleConnections[Object] = Lifecycle
   Lifecycle[1] = Object.Destroying:Connect(function()
